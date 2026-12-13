@@ -1,0 +1,24 @@
+{
+ "date": "2026-12-13",
+ "what": "Model v0 (14.5M) trained on the 83 bumper training runs, seed 0, 5000 steps x 4 runs, lr 1e-3, Kaggle T4. Validation only (15 runs); test sets untouched.",
+ "runs": {
+  "v0_s0 (retrieval k=2)": {
+   "val_field_mm": 2.734, "minutes": 90.9,
+   "val_history_mm": {"1000": 7.765, "2000": 5.170, "3000": 3.537, "4000": 2.885, "5000": 2.734},
+   "kpi_mae": {"max_crush_mm": 2.04, "rigid_body_max_travel_mm": 1.52, "energy_absorbed_J": 11.46, "rebound_speed_m_s": 0.04},
+   "ranking": {"max_crush_mm": 0.98, "rigid_body_max_travel_mm": 0.97, "energy_absorbed_J": 0.86}
+  },
+  "v0_s0_noret (ablation A, no retrieval)": {
+   "val_field_mm": 2.204, "minutes": 87.2,
+   "val_history_mm": {"1000": 5.666, "2000": 4.288, "3000": 3.663, "4000": 2.444, "5000": 2.204},
+   "kpi_mae": {"max_crush_mm": 1.92, "rigid_body_max_travel_mm": 0.82, "energy_absorbed_J": 11.52, "rebound_speed_m_s": 0.04},
+   "ranking": {"max_crush_mm": 0.91, "rigid_body_max_travel_mm": 0.99, "energy_absorbed_J": 0.90}
+  }
+ },
+ "knn_k2_val": {"field_mm": 3.25, "kpi_mae": {"max_crush_mm": 12.92, "rigid_body_max_travel_mm": 3.47, "energy_absorbed_J": 14.30, "rebound_speed_m_s": 0.06},
+                "ranking": {"max_crush_mm": 0.92, "rigid_body_max_travel_mm": 0.93, "energy_absorbed_J": 0.88}},
+ "notes": ["Both beat kNN on every val measure except energy ranking (with retrieval 0.86 vs 0.88).",
+           "Without retrieval was better on seed 0 (2.20 vs 2.73 mm); one seed each, so not yet conclusive.",
+           "Best checkpoint = last step for both: still improving at 5000 steps.",
+           "1-run memorisation recheck at lr 1e-3: 1.454 mm (limit 1.0); 8-run check passed at 1.80 mm."]
+}
