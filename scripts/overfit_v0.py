@@ -57,6 +57,7 @@ def main(argv=None) -> int:
     ap.add_argument("--scale-mode", default="isotropic", choices=["isotropic", "per_axis"])
     ap.add_argument("--batch-cases", type=int, default=None, help="runs per step (default min(4, runs))")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--w-rigid", type=float, default=1.0, help="rigid-motion loss weight")
     ap.add_argument("--device", default=None, help="e.g. cuda:1 to run two checks in parallel")
     a = ap.parse_args(argv)
     steps = a.steps or (1500 if a.runs == 1 else 3000)
@@ -94,7 +95,8 @@ def main(argv=None) -> int:
 
     t0 = time.time()
     hist = train(model, G, tr, gz["rigid_members"], valid, dev, steps=steps, lr=a.lr, max_minutes=a.max_minutes,
-                 log=lambda s: print(s, flush=True), log_every=max(1, steps // 20), batch_cases=bc)
+                 log=lambda s: print(s, flush=True), log_every=max(1, steps // 20), batch_cases=bc,
+                 w_rigid=a.w_rigid)
     train_s = time.time() - t0
     fit = evaluate(model, G, tr, valid, dev, gz["rigid_members"])
     val = evaluate(model, G, va, valid, dev) if va else None
@@ -105,6 +107,7 @@ def main(argv=None) -> int:
            "passed": fit["mean_position_error_mm"] < limit,
            "val_mean_position_error_mm_info_only": val["mean_position_error_mm"] if val else None,
            "final_loss": hist[-1][1], "scale_mode": a.scale_mode, "batch_cases": bc,
+           "lr": a.lr, "w_rigid": a.w_rigid,
            "breakdown": fit["breakdown"], "device": str(dev),
            "gpu": torch.cuda.get_device_name(dev) if dev.type == "cuda" else None,
            "peak_gpu_memory_gb": round(torch.cuda.max_memory_allocated(dev) / 1e9, 2) if dev.type == "cuda" else None}

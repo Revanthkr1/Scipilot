@@ -149,9 +149,10 @@ def evaluate(model, G, cases, valid, device, rigid_members=None) -> dict:
 
 def train(model, G, cases, rigid_members, valid, device, *, steps=500, lr=3e-4, warmup=0.05,
           n_query=16000, n_frames=8, amp=True, log_every=50, seed=0, log=print, max_minutes=None,
-          batch_cases=1):
+          batch_cases=1, w_rigid=1.0):
     """AdamW, linear warm-up then cosine decay; fp16 autocast on CUDA.
 
+    w_rigid: weight of the rigid-motion loss relative to the field loss.
     batch_cases: distinct runs per optimiser step (gradients accumulated). With one run per
     step, 8 runs pulled the model back and forth (loss 0.05 <-> 0.69 on Kaggle, 13 Dec).
     """
@@ -175,7 +176,7 @@ def train(model, G, cases, rigid_members, valid, device, *, steps=500, lr=3e-4, 
         for i in picks:                                      # gradient accumulation over distinct runs
             q, fr, r_t, d_t = sampler.draw(cases[int(i)], n_query, n_frames)
             with torch.autocast(device.type, dtype=torch.float16, enabled=use_amp):
-                loss, a_, b_ = step_loss(model, G, cases[int(i)], q, fr, r_t, d_t, device)
+                loss, a_, b_ = step_loss(model, G, cases[int(i)], q, fr, r_t, d_t, device, w_rigid)
             scaler.scale(loss / len(picks)).backward()
             loss_v, lf, lr_ = loss_v + float(loss.detach()) / len(picks), lf + a_ / len(picks), lr_ + b_ / len(picks)
         scaler.unscale_(opt)
