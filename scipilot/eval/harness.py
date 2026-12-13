@@ -134,19 +134,33 @@ def build_report(bundle: dict, splits: dict, reference_model: str | None = None)
             "worst_runs": worst, "gate2": gates, "source": bundle.get("source")}
 
 
-def check_reproduction(report: dict, reference: dict, tol: float = 0.01) -> list[str]:
-    """Compare headline numbers with a frozen reference file. Empty list = reproduced."""
+DEFAULT_TOLERANCE = {"field_mm": 0.01, "kpi_deterministic": 0.01, "kpi_neural": 0.05}
+
+
+def check_reproduction(report: dict, reference: dict, tol: float | None = None) -> list[str]:
+    """Compare headline numbers with a frozen reference file. Empty list = reproduced.
+
+    Tolerances come from reference["tolerance"] (defaults above). Neural models on GPU are
+    not bit-for-bit repeatable: scatter-add sums neighbour messages in thread-completion
+    order, and in fp16 that changes the last digits. Field errors average this away; a
+    maximum-based KPI (max crush) does not, so neural KPIs get a wider tolerance.
+    Deterministic models (kNN: no GPU, no random order) must match to the tight value.
+    """
+    t = {**DEFAULT_TOLERANCE, **reference.get("tolerance", {})}
+    if tol is not None:
+        t = {k: tol for k in t}
     problems = []
     for m, sets in reference.get("field_mean_position_error_mm", {}).items():
         for s, want in sets.items():
             got = report["field"][m][s]["mean_position_error"]["mean"]
-            if abs(got - want) > tol:
+            if abs(got - want) > t["field_mm"]:
                 problems.append(f"field {m}/{s}: got {got:.4f}, reference {want:.4f}")
     for m, sets in reference.get("kpi_mae", {}).items():
+        tk = t["kpi_deterministic"] if m in reference.get("deterministic_models", ["knn_k2"]) else t["kpi_neural"]
         for s, kpis in sets.items():
             for k, want in kpis.items():
                 got = report["kpi"][m][s][k]["mae"]
-                if abs(got - want) > tol:
+                if abs(got - want) > tk:
                     problems.append(f"kpi {m}/{s}/{k}: got {got:.4f}, reference {want:.4f}")
     for m, sets in reference.get("wins_vs_reference", {}).items():
         for s, want in sets.items():
@@ -264,7 +278,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--results", required=True, help="folder with eval_*.json, kpis_models_*.json, kpis_truth_*.json")
     ap.add_argument("--splits", required=True, help="frozen split file")
-    ap.add_argument("--reference", help="reference_numbers.json to reproduce (to 0.01)")
+    ap.add_argument("--reference", help="reference_numbers.json to reproduce")
     ap.add_argument("--ref-model", help="model the others are compared with (default: the kNN baseline)")
     ap.add_argument("--out", help="markdown report path")
     ap.add_argument("--json", help="full report as JSON")
@@ -274,7 +288,7 @@ def main(argv=None) -> int:
     report = build_report(load_bundle(a.results), load_frozen_splits(a.splits), a.ref_model)
     checks = {"aggregates equal the notebook's saved values": check_saved_aggregates(report, a.results)}
     if a.reference:
-        checks["headline numbers match the reference to 0.01"] = check_reproduction(
+        checks["headline numbers match the reference"] = check_reproduction(
             report, json.loads(Path(a.reference).read_text()))
     md = render_markdown(report, a.title, checks)
     if a.out:

@@ -126,3 +126,11 @@ def test_per_case_from_arrays_and_gate():
     assert g["met"] == 8
     kpi["val"]["rigid_body_max_travel_mm"]["mae"] = 9.0
     assert not gate_check(field, kpi, {"coverage": 0.9, "sigma_flags_worst": 0.7})["passed"]   # required target
+
+
+def test_neural_kpi_tolerance_but_knn_stays_tight(report):
+    ref = json.loads((RESULTS / "reference_numbers.json").read_text())
+    ref["kpi_mae"]["scipilot_mgn"]["val"]["max_crush_mm"] = report["kpi"]["scipilot_mgn"]["val"]["max_crush_mm"]["mae"] - 0.0105
+    assert harness.check_reproduction(report, ref) == []                 # the 13 Dec Kaggle rerun case
+    ref["kpi_mae"]["knn_k2"]["val"]["max_crush_mm"] = report["kpi"]["knn_k2"]["val"]["max_crush_mm"]["mae"] - 0.0105
+    assert len(harness.check_reproduction(report, ref)) == 1             # kNN must still match to 0.01

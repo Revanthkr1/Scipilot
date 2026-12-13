@@ -6,7 +6,7 @@ Errors in mm. Mean over runs, ± std over runs (population std).
 ## Reproduction checks
 
 - aggregates equal the notebook's saved values: **pass**
-- headline numbers match the reference to 0.01: **pass**
+- headline numbers match the reference: **pass**
 
 ## 1. Field error: mean node position error
 

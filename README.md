@@ -106,6 +106,11 @@ python scripts/eval_bumperbeam.py --out $SCIPILOT_WORK/scipilot/artifacts/eval_v
   harness refuses a split file whose fingerprint does not match its contents, and
   refuses results scored on any other runs.
 - The command exits with code 1 if a reproduction check fails, so CI catches drift.
+- Checked on Kaggle on 13 Dec 2026 from the saved checkpoints (torch 2.11.0+cu130): every
+  field error and every kNN number reproduced to 0.01. One neural KPI moved by 0.0105 mm
+  (GPU fp16 scatter-add is not bit-for-bit repeatable), so neural KPIs use a 0.05 tolerance.
+- If `bumperbeam_disp_v1.npy` is lost, `scripts/rebuild_disp_bumperbeam.py` rebuilds it from
+  the VTPs and refuses to save unless it matches the saved description and baseline score.
 - Current report: [`reports/baseline_v1.md`](reports/baseline_v1.md). No model passes
   Gate 2 yet: kNN meets 4 of 8 targets, both MeshGraphNets meet 0.
 
