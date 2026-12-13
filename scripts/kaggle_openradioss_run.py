@@ -1,11 +1,11 @@
-"""Run one bumper-beam design with OpenRadioss, time it, and compare with the published run.
+"""Run one bumper-beam design with OpenRadioss (OpenCourant build), time it, and compare with the published run.
 
 Runs on Kaggle (CPU is enough; Internet on) or any Linux machine:
 
     python scripts/kaggle_openradioss_run.py --case Run100
 
 Steps (each recorded in run_record.json):
-  1. download the latest OpenRadioss Linux build (tag and sha256 recorded);
+  1. download the pinned OpenCourant Linux build (OpenRadioss continuation) and check its sha256;
   2. fetch the bumper deck at the pinned commit and check its sha256;
   3. write the starter deck for the case's parameters (scipilot.solver.radioss_edit);
   4. run starter and engine, measuring wall time and CPU time;
@@ -58,26 +58,24 @@ def get(url: str, dest: Path) -> Path:
     return dest
 
 
-def install_openradioss(dest: Path, tag: str | None) -> dict:
-    """OpenRadioss publishes every build as a pre-release, so /releases/latest is 404.
-    List recent releases and take the newest with a Linux zip (or the requested tag)."""
-    hdr = {"User-Agent": "scipilot", "Accept": "application/vnd.github+json"}
-    api = "https://api.github.com/repos/OpenRadioss/OpenRadioss/releases?per_page=20"
-    rels = json.loads(urllib.request.urlopen(urllib.request.Request(api, headers=hdr), timeout=60).read())
-    rel = next((r for r in rels if (tag is None or r["tag_name"] == tag)
-                and any(a["name"] == "OpenRadioss_linux64.zip" for a in r["assets"])), None)
-    if rel is None:
-        raise SystemExit(f"no release with OpenRadioss_linux64.zip (tag={tag}); tags seen: "
-                         f"{[r['tag_name'] for r in rels][:10]}")
-    asset = next(a for a in rel["assets"] if a["name"] == "OpenRadioss_linux64.zip")
-    print("OpenRadioss release:", rel["tag_name"], f"({asset['size'] / 1e6:.0f} MB)", flush=True)
-    z = get(asset["browser_download_url"], dest / "OpenRadioss_linux64.zip")
+# OpenRadioss was shut down by Siemens on 1 Oct 2026 (its GitHub repo is gone). The community
+# continuation is OpenCourant (same code and AGPLv3 licence): https://opencourant.org/downloads/
+SOLVER_URL = "https://github.com/OpenCourant/OpenCourant/releases/download/latest-20261011/OpenCourant_linux64.zip"
+SOLVER_SHA256 = "6cb419677ca36d73acb96218cc0cf5e4f7d50494d9c7812ba27935e3c0f8ec94"
+
+
+def install_solver(dest: Path, url: str, expected_sha256: str | None) -> dict:
+    z = get(url, dest / url.rsplit("/", 1)[1])
+    digest = sha256(z)
+    if expected_sha256 and digest != expected_sha256:
+        raise SystemExit(f"solver download checksum {digest} != published {expected_sha256}")
     with zipfile.ZipFile(z) as zf:
         zf.extractall(dest)
-    home = next(p.parent.parent for p in dest.rglob("exec/starter_linux64*"))
+    home = next(p.parent.parent for p in dest.rglob("exec/starter*"))
     for p in (home / "exec").iterdir():
         p.chmod(0o755)
-    return {"tag": rel["tag_name"], "published": rel.get("published_at"), "zip_sha256": sha256(z), "home": str(home)}
+    print("solver:", url.rsplit("/", 2)[-2], "| exec:", sorted(p.name for p in (home / "exec").iterdir()), flush=True)
+    return {"url": url, "zip_sha256": digest, "checksum_verified": bool(expected_sha256), "home": str(home)}
 
 
 def pick(execdir: Path, prefix: str) -> Path:
@@ -145,7 +143,8 @@ def main(argv=None) -> int:
     ap.add_argument("--pole", type=float)
     ap.add_argument("--threads", type=int, default=os.cpu_count())
     ap.add_argument("--work", default=os.environ.get("SCIPILOT_WORK", "/kaggle/working"))
-    ap.add_argument("--openradioss-tag", default=None, help="release tag; default latest")
+    ap.add_argument("--solver-url", default=SOLVER_URL, help="solver zip (default: pinned OpenCourant build)")
+    ap.add_argument("--solver-sha256", default=SOLVER_SHA256, help="expected checksum; '' to skip")
     ap.add_argument("--vtp", default=None, help="published VTP to compare with (default: look under work/bumperbeam)")
     a = ap.parse_args(argv)
 
@@ -160,8 +159,8 @@ def main(argv=None) -> int:
            "machine": {"cpu_count": os.cpu_count(), "platform": platform.platform(),
                        "cpu": platform.processor() or "unknown"}}
 
-    rec["openradioss"] = install_openradioss(work / "openradioss" / "install", a.openradioss_tag)
-    home = Path(rec["openradioss"]["home"])
+    rec["solver"] = install_solver(work / "openradioss" / "install", a.solver_url, a.solver_sha256 or None)
+    home = Path(rec["solver"]["home"])
     execdir = home / "exec"
 
     deck_dir = work / "openradioss" / "deck"
@@ -176,11 +175,12 @@ def main(argv=None) -> int:
                    "edits": [e.__dict__ for e in edits]}
 
     env = dict(os.environ)
-    env.update({"RAD_CFG_PATH": str(home / "hm_cfg_files"), "RAD_H3D_PATH": str(home / "extlib/h3d/lib/linux64"),
+    env.update({"OPENCOURANT_PATH": str(home), "OPENRADIOSS_PATH": str(home),
+                "RAD_CFG_PATH": str(home / "hm_cfg_files"), "RAD_H3D_PATH": str(home / "extlib/h3d/lib/linux64"),
                 "OMP_NUM_THREADS": str(a.threads), "OMP_STACKSIZE": "400m", "KMP_STACKSIZE": "400m",
                 "LD_LIBRARY_PATH": ":".join([str(home / "extlib/hm_reader/linux64"), str(home / "extlib/h3d/lib/linux64"),
                                              env.get("LD_LIBRARY_PATH", "")])})
-    starter, engine = pick(execdir, "starter_linux64"), pick(execdir, "engine_linux64")
+    starter, engine = pick(execdir, "starter"), pick(execdir, "engine")
     rec["starter"] = run([starter, "-i", f"{STEM}_0000.rad", "-np", "1", "-nt", a.threads], out, env, out / "starter.log")
     print("starter:", rec["starter"], flush=True)
     if rec["starter"]["returncode"] != 0:
@@ -224,7 +224,7 @@ def main(argv=None) -> int:
             zf.write(p, p.name)
         for p in sorted((out / "vtk").glob("*.vtk"))[:3]:
             zf.write(p, f"vtk/{p.name}")
-    print(json.dumps({k: rec[k] for k in ("openradioss", "starter", "engine", "total_wall_s", "core_hours",
+    print(json.dumps({k: rec[k] for k in ("solver", "starter", "engine", "total_wall_s", "core_hours",
                                            "anim_frames", "comparison") if k in rec}, indent=1))
     print("upload this file:", zpath, f"({zpath.stat().st_size / 1e6:.1f} MB)")
     return 0 if rec["engine"]["returncode"] == 0 else 1
