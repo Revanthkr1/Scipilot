@@ -13,6 +13,7 @@ dependencies = [
     "pydantic>=2",
     "pyvista>=0.43",
     "scipy",
+    "zarr>=3",
     "torch>=2.2",
 ]
 
