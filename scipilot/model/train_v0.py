@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -30,6 +31,7 @@ class CaseData:
     node_feat: np.ndarray         # (N, node_feat_dim)
     global_feat: np.ndarray       # (global_dim,)
     v0: np.ndarray | None = None  # (3,) initial rigid-body velocity, mm/ms (None = unknown)
+    ret: object | None = None     # scipilot.model.retrieval.Retrieved, or None (no retrieval)
 
 
 def split_targets(U: np.ndarray, rigid_members) -> tuple[np.ndarray, np.ndarray]:
@@ -92,7 +94,8 @@ def to_t(a, device, dtype=torch.float32):
 def step_loss(model: CrashModelV0, G: GeometryTensors, c: CaseData, q, fr, r_true, d_true, device, w_rigid=1.0):
     t = to_t(c.times[fr] / model_t_max(model), device)
     v0 = None if c.v0 is None else model.v0_normalised(c.v0, model_t_max(model))
-    out = model(G, to_t(c.node_feat, device), to_t(c.global_feat, device), to_t(q, device, torch.long), t, v0=v0)
+    ret = None if c.ret is None else model.retrieval_tensors(c.ret, device)
+    out = model(G, to_t(c.node_feat, device), to_t(c.global_feat, device), to_t(q, device, torch.long), t, v0=v0, ret=ret)
     d_hat = out["field"]
     l_field = ((d_hat - to_t(d_true, device) / model.d_scale) ** 2).mean()
     l_rigid = ((out["rigid"][0] - to_t(r_true, device) / model.r_scale) ** 2).mean() if out["rigid"].shape[0] else 0.0
@@ -108,9 +111,11 @@ def predict_case(model, G: GeometryTensors, c: CaseData, device, chunk: int = 20
     """(T, N, 3) predicted displacement in mm at every valid node and every saved time (t=0 -> 0)."""
     model.eval()
     t = to_t(c.times / model_t_max(model), device)
-    tokens, ctx, pooled, load, rigid = model.encode(G, to_t(c.node_feat, device), to_t(c.global_feat, device))
+    ret = None if c.ret is None else model.retrieval_tensors(c.ret, device)
+    tokens, ctx, pooled, load, rigid, ret_vec = model.encode(G, to_t(c.node_feat, device), to_t(c.global_feat, device),
+                                                             ret=ret)
     v0 = None if c.v0 is None else model.v0_normalised(c.v0, model_t_max(model))
-    r = model.rigid_motion(pooled, load, rigid, t, v0)
+    r = model.rigid_motion(pooled, load, rigid, t, v0, ret_vec)
     out = np.zeros(c.U.shape, np.float32)
     idx = torch.where(G.valid)[0]
     nf = to_t(c.node_feat, device)
@@ -149,12 +154,16 @@ def evaluate(model, G, cases, valid, device, rigid_members=None) -> dict:
 
 def train(model, G, cases, rigid_members, valid, device, *, steps=500, lr=3e-4, warmup=0.05,
           n_query=16000, n_frames=8, amp=True, log_every=50, seed=0, log=print, max_minutes=None,
-          batch_cases=1, w_rigid=1.0):
+          batch_cases=1, w_rigid=1.0, ckpt=None, ckpt_every=250, callback=None, callback_every=1000):
     """AdamW, linear warm-up then cosine decay; fp16 autocast on CUDA.
 
     w_rigid: weight of the rigid-motion loss relative to the field loss.
     batch_cases: distinct runs per optimiser step (gradients accumulated). With one run per
     step, 8 runs pulled the model back and forth (loss 0.05 <-> 0.69 on Kaggle, 13 Dec).
+    ckpt: path of a resumable checkpoint (model, optimiser, scheduler, scaler, step, RNG states).
+      If it exists, training continues from it; it is rewritten every ckpt_every steps.
+    callback(step, model): called every callback_every steps and at the end (e.g. validation).
+    max_minutes: stop cleanly (checkpoint written) when the time budget is used up.
     """
     import warnings
     warnings.filterwarnings("ignore", message="Detected call of `lr_scheduler.step()` before")
@@ -169,7 +178,30 @@ def train(model, G, cases, rigid_members, valid, device, *, steps=500, lr=3e-4, 
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
     t0, hist = time.time(), []
     rng = np.random.default_rng(seed)
-    for s in range(steps):
+    start = 0
+    if ckpt is not None and Path(ckpt).exists():
+        st = torch.load(ckpt, map_location=device, weights_only=False)
+        model.load_state_dict(st["model"])
+        opt.load_state_dict(st["opt"])
+        sched.load_state_dict(st["sched"])
+        scaler.load_state_dict(st["scaler"])
+        rng.bit_generator.state, sampler.rng.bit_generator.state = st["rng"], st["sampler_rng"]
+        torch.set_rng_state(st["torch_rng"])
+        start, hist = st["step"] + 1, st["hist"]
+        if log:
+            log(f"resumed from {ckpt} at step {start}")
+
+    def save(step):
+        if ckpt is None:
+            return
+        tmp = Path(str(ckpt) + ".tmp")
+        torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),
+                    "scaler": scaler.state_dict(), "step": step, "hist": hist, "rng": rng.bit_generator.state,
+                    "sampler_rng": sampler.rng.bit_generator.state, "torch_rng": torch.get_rng_state()}, tmp)
+        tmp.replace(ckpt)                                    # atomic: a cut-off never leaves a broken file
+
+    s = start - 1
+    for s in range(start, steps):
         opt.zero_grad(set_to_none=True)
         picks = rng.choice(len(cases), size=min(batch_cases, len(cases)), replace=False)
         loss_v, lf, lr_ = 0.0, 0.0, 0.0
@@ -188,7 +220,17 @@ def train(model, G, cases, rigid_members, valid, device, *, steps=500, lr=3e-4, 
         if log and (s % log_every == 0 or s == steps - 1):
             log(f"step {s:5d} loss {loss_v:.5f} (field {lf:.5f}, rigid {lr_:.5f}) lr {sched.get_last_lr()[0]:.2e} "
                 f"{time.time() - t0:.0f}s")
+        if ckpt is not None and (s + 1) % ckpt_every == 0:
+            save(s)
+        if callback is not None and (s + 1) % callback_every == 0 and s != steps - 1:
+            callback(s, model)
+            model.train()
         if max_minutes and time.time() - t0 > 60 * max_minutes:
-            log(f"stopping at step {s}: time budget")
-            break
+            if log:
+                log(f"stopping at step {s}: time budget used; rerun the same command to resume")
+            save(s)
+            return hist
+    save(s)
+    if callback is not None:
+        callback(s, model)
     return hist

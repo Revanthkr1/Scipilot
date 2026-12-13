@@ -43,6 +43,8 @@ class ModelConfig:
     dec_layers: int = 3
     dec_hidden: int = 768
     rigid_hidden: int = 512
+    n_ref_times: int = 10           # retrieved histories resampled to this many times
+    n_ret_params: int = 8           # design-difference vector, zero-padded
 
 
 class GeometryTensors:
@@ -83,10 +85,13 @@ class CrashModelV0(nn.Module):
         self.joint_tok = mlp(self.pe3.n_out + 1, D, D)
         self.rigid_tok = mlp(self.pe3.n_out + 2, D, D)
         self.load_tok = mlp(cfg.global_dim, D, D)
+        n_ret = cfg.n_ref_times * 3 + cfg.n_ret_params + 1
+        self.ret_patch = mlp(self.pe3.n_out + n_ret, D, D)
+        self.ret_rigid = mlp(n_ret, D, D)
         self.blocks = nn.ModuleList(TrunkBlock(D, cfg.heads, cfg.slices, cfg.mlp_ratio) for _ in range(cfg.depth))
         self.trunk_norm = nn.LayerNorm(D)
         # rigid-motion head: pooled design + load + rigid token + time -> displacement (3)
-        self.rigid_head = mlp(3 * D + self.pe1.n_out, cfg.rigid_hidden, 3, layers=4)
+        self.rigid_head = mlp(4 * D + self.pe1.n_out, cfg.rigid_hidden, 3, layers=4)
         # field decoder
         self.query_enc = mlp(self.pe3.n_out + cfg.node_feat_dim + 16, D, D)
         self.local = nn.ModuleList(LocalAttention(D, cfg.heads) for _ in range(cfg.dec_layers))
@@ -99,8 +104,18 @@ class CrashModelV0(nn.Module):
         self.register_buffer("r_scale", torch.ones(3))    # mm per normalised unit (rigid motion)
 
     # ------------------------------------------------------------------ encoding
-    def encode(self, g: GeometryTensors, node_feat, global_feat, extra_ctx=None):
-        """One design -> (patch tokens (1, P, D), context tokens (1, C, D), pooled (D,), load (D,), rigid (R, D))."""
+    def retrieval_tokens(self, g: GeometryTensors, ret: dict):
+        """ret (normalised tensors): patch_hist (k, P, n, 3), rigid (k, n, 3), delta (k, n_ret_params), dist (k,).
+        -> per-patch tokens (k*P, D) and one rigid-history token per neighbour (k, D)."""
+        k, P = ret["patch_hist"].shape[:2]
+        side = torch.cat([ret["delta"], ret["dist"][:, None]], -1)                     # k, n_ret_params + 1
+        pt = torch.cat([self.pe3(g.centroid).expand(k, -1, -1), ret["patch_hist"].flatten(2),
+                        side[:, None, :].expand(-1, P, -1)], -1)
+        rt = torch.cat([ret["rigid"].flatten(1), side], -1)
+        return self.ret_patch(pt).reshape(k * P, -1), self.ret_rigid(rt)
+
+    def encode(self, g: GeometryTensors, node_feat, global_feat, extra_ctx=None, ret=None):
+        """One design -> (patch tokens (1, P, D), context (1, C, D), pooled (D,), load (D,), rigid (R, D), ret_vec (D,))."""
         D = self.cfg.width
         v = g.valid
         pidx = g.patch_of[v]
@@ -135,6 +150,11 @@ class CrashModelV0(nn.Module):
             tokens.append(rigid + self.type_emb.weight[TOKEN_TYPES["rigid"]])
         load = self.load_tok(global_feat)
         tokens.append(load[None] + self.type_emb.weight[TOKEN_TYPES["load"]])
+        ret_vec = torch.zeros(D, device=x.device, dtype=x.dtype)
+        if ret is not None:
+            rp, rr = self.retrieval_tokens(g, ret)
+            tokens.append(torch.cat([rp, rr], 0) + self.type_emb.weight[TOKEN_TYPES["retrieved"]])
+            ret_vec = rr.mean(0)
         if extra_ctx is not None:
             tokens.append(extra_ctx + self.type_emb.weight[TOKEN_TYPES["retrieved"]])
         ctx = torch.cat(tokens, 0)[None]
@@ -143,10 +163,10 @@ class CrashModelV0(nn.Module):
         for blk in self.blocks:
             x = blk(x, ctx)
         x = self.trunk_norm(x)
-        return x, ctx, x[0].mean(0), load, rigid
+        return x, ctx, x[0].mean(0), load, rigid, ret_vec
 
     # ------------------------------------------------------------------ heads
-    def rigid_motion(self, pooled, load, rigid, t, v0=None):
+    def rigid_motion(self, pooled, load, rigid, t, v0=None, ret_vec=None):
         """(R, F, 3) normalised rigid displacement of each rigid group at times t (F,) in [0, 1].
 
         With v0:    r(t) = v0 * t + t^2 * head(t): free flight at the known initial velocity plus a learned
@@ -159,7 +179,9 @@ class CrashModelV0(nn.Module):
             return torch.zeros(0, len(t), 3, device=t.device)
         F_ = len(t)
         pt = self.pe1(t[:, None])                                             # F, n
-        z = torch.cat([pooled.expand(F_, -1), load.expand(F_, -1)], -1)
+        if ret_vec is None:
+            ret_vec = torch.zeros_like(pooled)
+        z = torch.cat([pooled.expand(F_, -1), load.expand(F_, -1), ret_vec.expand(F_, -1)], -1)
         out = torch.stack([self.rigid_head(torch.cat([z, r.expand(F_, -1), pt], -1)) for r in rigid])
         if v0 is None:                                   # velocity unknown: learned motion, zero at t = 0
             return out * t[None, :, None]
@@ -179,9 +201,18 @@ class CrashModelV0(nn.Module):
         h = q[None] * (1 + s[:, None]) + b[:, None]                           # F, Q, D
         return self.field_head(h) * t[:, None, None]                          # exactly zero at t = 0
 
-    def forward(self, g: GeometryTensors, node_feat, global_feat, q_idx, t, extra_ctx=None, v0=None):
-        tokens, ctx, pooled, load, rigid = self.encode(g, node_feat, global_feat, extra_ctx)
-        return {"rigid": self.rigid_motion(pooled, load, rigid, t, v0), "field": self.field(g, tokens, node_feat, q_idx, t)}
+    def forward(self, g: GeometryTensors, node_feat, global_feat, q_idx, t, extra_ctx=None, v0=None, ret=None):
+        tokens, ctx, pooled, load, rigid, ret_vec = self.encode(g, node_feat, global_feat, extra_ctx, ret)
+        return {"rigid": self.rigid_motion(pooled, load, rigid, t, v0, ret_vec),
+                "field": self.field(g, tokens, node_feat, q_idx, t)}
+
+    def retrieval_tensors(self, r, device) -> dict:
+        """scipilot.model.retrieval.Retrieved (mm) -> normalised tensors for encode()."""
+        delta = np.zeros((len(r.ids), self.cfg.n_ret_params), np.float32)
+        delta[:, :r.delta.shape[1]] = r.delta
+        f = lambda a: torch.as_tensor(np.asarray(a, np.float32), device=device)  # noqa: E731
+        return {"patch_hist": f(r.patch_hist) / self.d_scale, "rigid": f(r.rigid) / self.r_scale,
+                "delta": f(delta), "dist": f(r.distances)}
 
     def v0_normalised(self, v0_mm_per_ms, t_max: float):
         """Initial velocity (mm/ms) -> normalised rigid displacement per unit of normalised time."""

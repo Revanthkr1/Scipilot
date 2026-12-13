@@ -101,3 +101,37 @@ def test_rigid_motion_starts_in_free_flight():
     r = m(G, torch.ones(len(g.coords), 1), torch.zeros(16), torch.arange(5), t, v0=v0)["rigid"][0]
     assert torch.all(r[0] == 0)
     torch.testing.assert_close((r[2] - r[1]) / 1e-3, v0, atol=5e-3, rtol=0)  # slope = initial velocity
+
+
+def test_checkpoint_resume_gives_the_same_model(tmp_path):
+    g, rig = geometry()
+    T = np.arange(0, 101, 10.0)
+    U = np.zeros((len(T), len(g.coords), 3))
+    U[:, :, 0] = -2.0 * T[:, None] + np.clip(150 - g.coords[:, 0], 0, None)[None] * T[:, None] / 300
+    case = CaseData("c", U, T, np.ones((len(g.coords), 1)), np.zeros(16), np.array([-2.0, 0, 0]))
+    valid = g.patch_of >= 0
+    G = GeometryTensors(g, "cpu")
+
+    def fresh():
+        torch.manual_seed(0)
+        m = CrashModelV0(SMALL)
+        ds, rs = fit_scales([case], rig, valid)
+        m.d_scale.copy_(torch.tensor(ds))
+        m.r_scale.copy_(torch.tensor(rs))
+        return m
+
+    kw = dict(steps=20, lr=1e-3, n_query=200, log=None, ckpt_every=5)
+    a = fresh()
+    train(a, G, [case], rig, valid, torch.device("cpu"), ckpt=tmp_path / "a.pt", **kw)
+    b = fresh()
+    train(b, G, [case], rig, valid, torch.device("cpu"), ckpt=tmp_path / "b.pt", max_minutes=1e-9, **kw)
+    seen = []
+    train(b, G, [case], rig, valid, torch.device("cpu"), ckpt=tmp_path / "b.pt",
+          callback=lambda s, m: seen.append(s), callback_every=10, **kw)        # resumes after step 0
+    # parallel CPU sums make two identical uninterrupted runs differ by ~1e-4 in some weights,
+    # so compare at that level and on the predictions
+    assert max(float((va - vb).abs().max()) for va, vb in zip(a.state_dict().values(), b.state_dict().values())) < 1e-3
+    ea = evaluate(a, G, [case], valid, torch.device("cpu"))["mean_position_error_mm"]
+    eb = evaluate(b, G, [case], valid, torch.device("cpu"))["mean_position_error_mm"]
+    assert abs(ea - eb) < 1e-3 * max(ea, 1.0)
+    assert seen == [9, 19]

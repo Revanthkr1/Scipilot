@@ -26,24 +26,11 @@ import torch  # noqa: E402
 from scipilot.core.paths import artifacts_dir, work_dir  # noqa: E402
 from scipilot.data.shards import ShardDataset  # noqa: E402
 from scipilot.model.geometry import build_geometry  # noqa: E402
-from scipilot.model.train_v0 import CaseData, evaluate, fit_scales, train  # noqa: E402
+from scipilot.model.train_v0 import evaluate, fit_scales, train  # noqa: E402
 from scipilot.model.v0 import CrashModelV0, GeometryTensors, ModelConfig  # noqa: E402
-from scipilot.physics_ai.data import POLE_RADIUS, POLE_X  # noqa: E402
+from scipilot.model.bumper import bumper_case  # noqa: E402
 
 PASS_MM = {1: 1.0, 8: 2.0}
-
-
-def bumper_case(c, coords) -> CaseData:
-    th = c.fields["shell_thickness"][0]                                   # (N, 1) mm
-    pole_y = c.params["pole_offset_y"]
-    dy = coords[:, 1] - pole_y
-    surf = np.hypot(coords[:, 0] - POLE_X, dy) - POLE_RADIUS
-    node_feat = np.c_[th / 2.0, dy / 500.0, surf / 500.0].astype(np.float32)
-    g = np.zeros(16, np.float32)
-    g[:4] = [c.params["beam_shell_thickness"] / 2.0, pole_y / 500.0, c.params["impact_velocity_x"] / 5.0,
-             POLE_RADIUS / 500.0]
-    v0 = np.array([c.params["impact_velocity_x"], 0.0, 0.0])                # /INIVEL, mm/ms
-    return CaseData(c.case_id, c.fields["displacement"].astype(np.float64), c.times, node_feat, g, v0)
 
 
 def main(argv=None) -> int:

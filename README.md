@@ -159,6 +159,12 @@ shards ✅ · Zenodo shards ✅ · one solver run timed ✅.
 - `train_v0.py`: rigid/deformation split, per-axis target scales, importance sampling of query
   nodes, AdamW + warm-up + cosine, fp16 on GPU, full-mesh evaluation in mm.
 - `scripts/overfit_v0.py`: Kaggle check: memorise 1 run (< 1.0 mm) then 8 runs (< 2.0 mm).
+  Passed for 8 runs (1.80 mm) on 13 Dec after 5 rounds: one shared target scale, 4 runs per step,
+  free-flight rigid motion, learning rate 1e-3 ([`results/v0_overfit_2026-12-13.json`](results/v0_overfit_2026-12-13.json)).
+- `retrieval.py` (week 5): the 2 nearest training runs in scaled design space (never itself);
+  their per-patch deformation histories and rigid-motion curves become context tokens.
+- `scripts/train_v0.py` (week 5): 83 training runs, validation every 1000 steps keeps `best.pt`,
+  resumes from `last.pt` after a cut-off, reports val field error, KPI errors and ranking next to kNN.
 
 ## Data licence
 
