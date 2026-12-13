@@ -125,14 +125,20 @@ def compare_with_vtp(run_dir: Path, vtp: Path) -> dict:
         return {"status": "no displacement array in animation output", "arrays": names}
     x0 = np.asarray(first.points) - np.asarray(first.point_data[disp_name])
     dist, idx = cKDTree(x0).query(ref_xyz)
+    # nodes no element uses (the export artifact, harness node mask) are not structure: leave them out
+    skip = np.asarray(case.mesh.unreferenced_nodes())
+    keep = np.ones(len(ref_xyz), bool)
+    keep[skip] = False
     out = {"status": "ok", "array": disp_name, "n_frames_ours": len(frames), "n_frames_ref": len(case.times),
-           "node_match_max_mm": float(dist.max()), "node_match_mean_mm": float(dist.mean()), "per_frame": []}
+           "node_match_max_mm": float(dist[keep].max()), "node_match_mean_mm": float(dist[keep].mean()),
+           "excluded_nodes": skip.tolist(), "per_frame": []}
     for k, f in enumerate(frames[:len(case.times)]):
         m = pv.read(f)
         u = np.asarray(m.point_data[disp_name])[idx]
-        e = np.linalg.norm(u - ref_u[k], axis=1)
+        e = np.linalg.norm(u - ref_u[k], axis=1)[keep]
         out["per_frame"].append({"t_ms": float(case.times[k]), "mean_mm": float(e.mean()), "max_mm": float(e.max()),
-                                 "ref_mean_disp_mm": float(np.linalg.norm(ref_u[k], axis=1).mean())})
+                                 "p99_mm": float(np.quantile(e, 0.99)),
+                                 "ref_mean_disp_mm": float(np.linalg.norm(ref_u[k], axis=1)[keep].mean())})
     return out
 
 
@@ -146,6 +152,7 @@ def main(argv=None) -> int:
     ap.add_argument("--solver-url", default=SOLVER_URL, help="solver zip (default: pinned OpenCourant build)")
     ap.add_argument("--solver-sha256", default=SOLVER_SHA256, help="expected checksum; '' to skip")
     ap.add_argument("--vtp", default=None, help="published VTP to compare with (default: look under work/bumperbeam)")
+    ap.add_argument("--compare-only", action="store_true", help="reuse an existing run: redo QA and comparison only")
     a = ap.parse_args(argv)
 
     work = Path(a.work)
@@ -159,6 +166,9 @@ def main(argv=None) -> int:
            "machine": {"cpu_count": os.cpu_count(), "platform": platform.platform(),
                        "cpu": platform.processor() or "unknown"}}
 
+    if a.compare_only:
+        rec = json.loads((out / "run_record.json").read_text())
+        return finish(rec, out, work, a)
     rec["solver"] = install_solver(work / "openradioss" / "install", a.solver_url, a.solver_sha256 or None)
     home = Path(rec["solver"]["home"])
     execdir = home / "exec"
@@ -208,6 +218,17 @@ def main(argv=None) -> int:
     except FileNotFoundError as exc:
         rec["anim_frames"] = {"error": str(exc)}
 
+    return finish(rec, out, work, a)
+
+
+def finish(rec: dict, out: Path, work: Path, a) -> int:
+    """QA gate, comparison with the published run, record and zip (also used by --compare-only)."""
+    from scipilot.ingestion.radioss_timehistory import qa_gate, read_engine_out, read_th_csv
+    try:
+        th = read_th_csv(out / f"{STEM}T01.csv")
+        rec["qa"] = qa_gate(th, read_engine_out(out / f"{STEM}_0001.out"))
+    except Exception as exc:  # noqa: BLE001
+        rec["qa"] = {"status": f"failed: {type(exc).__name__}: {exc}"}
     vtp = Path(a.vtp) if a.vtp else next((work / "bumperbeam" / "data").rglob(f"{a.case}.vtp"), None) \
         if (work / "bumperbeam" / "data").exists() else None
     try:
@@ -225,7 +246,7 @@ def main(argv=None) -> int:
         for p in sorted((out / "vtk").glob("*.vtk"))[:3]:
             zf.write(p, f"vtk/{p.name}")
     print(json.dumps({k: rec[k] for k in ("solver", "starter", "engine", "total_wall_s", "core_hours",
-                                           "anim_frames", "comparison") if k in rec}, indent=1))
+                                           "anim_frames", "qa", "comparison") if k in rec}, indent=1))
     print("upload this file:", zpath, f"({zpath.stat().st_size / 1e6:.1f} MB)")
     return 0 if rec["engine"]["returncode"] == 0 else 1
 

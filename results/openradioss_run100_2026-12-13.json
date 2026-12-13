@@ -1,0 +1,158 @@
+{
+ "date": "2026-12-13",
+ "case": "Run100",
+ "params": {
+  "beam_shell_thickness": 1.69,
+  "pole_offset_y": 15.54
+ },
+ "solver": {
+  "name": "OpenCourant (OpenRadioss continuation)",
+  "url": "https://github.com/OpenCourant/OpenCourant/releases/download/latest-20261011/OpenCourant_linux64.zip",
+  "zip_sha256": "6cb419677ca36d73acb96218cc0cf5e4f7d50494d9c7812ba27935e3c0f8ec94"
+ },
+ "deck": {
+  "repo": "HoussemMouradi/OpenRadioss2PhysicsNeMo",
+  "commit": "3d1a01dcdaad4427bbe84a041d9f97ed9b2af2eb",
+  "edits": [
+   {
+    "card": "/PROP/SHELL/2",
+    "field": "Thick",
+    "line_no": 27856,
+    "old": 1.8,
+    "new": 1.69
+   },
+   {
+    "card": "/PROP/SHELL/7",
+    "field": "Thick",
+    "line_no": 28024,
+    "old": 1.8,
+    "new": 1.69
+   },
+   {
+    "card": "/RWALL/CYL/1",
+    "field": "YM",
+    "line_no": 28511,
+    "old": 0.0,
+    "new": 15.54
+   },
+   {
+    "card": "/RWALL/CYL/1",
+    "field": "Y_M1",
+    "line_no": 28513,
+    "old": 0.0,
+    "new": 15.54
+   }
+  ]
+ },
+ "machine": "Kaggle CPU, 4 threads",
+ "starter_wall_s": 0.93,
+ "engine_wall_s": 779.8,
+ "engine_cpu_s": 3077.96,
+ "core_hours": 0.8675,
+ "cycles": 100001,
+ "time_step_ms": 0.001,
+ "qa": {
+  "values": {
+   "normal_termination": true,
+   "energy_error_pct": 0.3,
+   "hourglass_over_internal_pct": 0.0,
+   "added_mass_pct": 0.021566358024691357
+  },
+  "limits": {
+   "energy_error_pct": 5.0,
+   "hourglass_over_internal_pct": 10.0,
+   "added_mass_pct": 2.0
+  },
+  "checks": {
+   "normal_termination": true,
+   "energy_error_pct": true,
+   "hourglass_over_internal_pct": true,
+   "added_mass_pct": true
+  },
+  "passed": true
+ },
+ "wall_force": {
+  "momentum_check_Ns": {
+   "x_momentum_change": 2926.0,
+   "wall_impulse_fnx_plus_ftx": -2926.0
+  },
+  "raw_peak_kN": 71.3,
+  "raw_peak_t_ms": 0.9,
+  "peak_1ms_average_kN": 46.8,
+  "mean_until_stop_kN": 29.9,
+  "stop_t_ms": 86.7,
+  "note": "raw peak is a first-contact spike; filter (SAE J211) before using peaks as targets"
+ },
+ "comparison_with_published_run": {
+  "node_match_max_mm": 0.004275463956218813,
+  "note": "Per-frame max equals the rigid-body travel: one node (the export artifact the harness masks) moves with the rigid body in the published VTP. Estimated real-node means remove that node; rerun with --compare-only for exact masked numbers.",
+  "per_frame": [
+   {
+    "t_ms": 0.0,
+    "mean_mm_all_nodes": 0.0,
+    "mean_mm_real_nodes_est": 0.0,
+    "max_mm_all_nodes": 0.0
+   },
+   {
+    "t_ms": 10.0,
+    "mean_mm_all_nodes": 0.006,
+    "mean_mm_real_nodes_est": 0.0025,
+    "max_mm_all_nodes": 47.1
+   },
+   {
+    "t_ms": 20.0,
+    "mean_mm_all_nodes": 0.0086,
+    "mean_mm_real_nodes_est": 0.0021,
+    "max_mm_all_nodes": 88.11
+   },
+   {
+    "t_ms": 30.0,
+    "mean_mm_all_nodes": 0.0119,
+    "mean_mm_real_nodes_est": 0.0028,
+    "max_mm_all_nodes": 125.0
+   },
+   {
+    "t_ms": 40.0,
+    "mean_mm_all_nodes": 0.021,
+    "mean_mm_real_nodes_est": 0.0096,
+    "max_mm_all_nodes": 156.7
+   },
+   {
+    "t_ms": 50.0,
+    "mean_mm_all_nodes": 0.1119,
+    "mean_mm_real_nodes_est": 0.0986,
+    "max_mm_all_nodes": 181.76
+   },
+   {
+    "t_ms": 60.0,
+    "mean_mm_all_nodes": 0.0941,
+    "mean_mm_real_nodes_est": 0.0795,
+    "max_mm_all_nodes": 200.58
+   },
+   {
+    "t_ms": 70.0,
+    "mean_mm_all_nodes": 0.0897,
+    "mean_mm_real_nodes_est": 0.0741,
+    "max_mm_all_nodes": 213.36
+   },
+   {
+    "t_ms": 80.0,
+    "mean_mm_all_nodes": 0.1041,
+    "mean_mm_real_nodes_est": 0.088,
+    "max_mm_all_nodes": 220.21
+   },
+   {
+    "t_ms": 90.0,
+    "mean_mm_all_nodes": 0.1273,
+    "mean_mm_real_nodes_est": 0.1111,
+    "max_mm_all_nodes": 221.2
+   },
+   {
+    "t_ms": 100.0,
+    "mean_mm_all_nodes": 0.1589,
+    "mean_mm_real_nodes_est": 0.1431,
+    "max_mm_all_nodes": 216.84
+   }
+  ]
+ }
+}

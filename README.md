@@ -114,6 +114,30 @@ python scripts/eval_bumperbeam.py --out $SCIPILOT_WORK/scipilot/artifacts/eval_v
 - Current report: [`reports/baseline_v1.md`](reports/baseline_v1.md). No model passes
   Gate 2 yet: kNN meets 4 of 8 targets, both MeshGraphNets meet 0.
 
+## Solver runs and shards (Milestone 1, week 3)
+
+**Solver.** Siemens shut down OpenRadioss on 1 Oct 2026 and removed its GitHub repository.
+We use **OpenCourant**, the community continuation (same code, AGPLv3), pinned to build
+`latest-20261011` with its published SHA-256 (`scripts/kaggle_openradioss_run.py`).
+
+- `scipilot/solver/radioss_edit.py` writes a design into the starter deck (beam thickness on
+  properties 2 and 7, pole moved along y). For Run100 exactly 4 deck lines change.
+- `scipilot/ingestion/radioss_timehistory.py` reads `T01.csv` (named DEF variables; forces are
+  stored as impulses) and the engine log, and runs the QA gate: normal termination, energy
+  error < 5 %, hourglass < 10 % of internal energy, added mass < 2 %.
+- **Run100 rerun (13 Dec 2026, Kaggle CPU, 4 threads):** 780 s wall, 0.87 core-hours,
+  100,001 cycles. QA: energy error 0.3 %, hourglass 0 %, added mass 0.02 % (pass). Mean node
+  displacement difference from the published run: 0.006 mm at 10 ms, about 0.14 mm at 100 ms.
+  Summary: [`results/openradioss_run100_2026-12-13.json`](results/openradioss_run100_2026-12-13.json).
+
+**Shards.** `scipilot/data/shards.py` stores every dataset the same way: Zarr v3 shards plus a
+manifest with licence, units, splits and the measured error of each field's codec.
+`scripts/convert_bumperbeam_shards.py` wrote the bumper beam as 131 cases in 9 shards
+(151 MB); worst displacement difference from the source: 0.0029 mm (limit 0.01 mm).
+
+**Gate 1 status:** tests green ✅ · harness reproduces 10 Nov ✅ · bumper shards ✅ ·
+one solver run timed ✅ · Zenodo shards ⬜ (waiting for the Excel file).
+
 ## Data licence
 
 The bumper-beam generator deck is CC BY-NC 4.0 (Altair Engineering) and the dataset card declares no
