@@ -84,6 +84,31 @@ Findings:
   in model v0.
 - One seed only; differences between the two MeshGraphNets are within noise.
 
+## Evaluation harness
+
+`scipilot/eval/` turns per-run results into one report: field error, paired sign
+tests against the kNN baseline, crash-KPI errors against the spread of the truth,
+ranking agreement, worst runs, and Gate 2 status from the execution plan.
+
+```bash
+# from saved result files (works anywhere, no data needed)
+python -m scipilot.eval.harness --results results/bumperbeam_v1_2026-11-10 \
+    --splits splits/bumperbeam_v0.1.json \
+    --reference results/bumperbeam_v1_2026-11-10/reference_numbers.json \
+    --out reports/baseline_v1.md
+
+# from raw predictions and checkpoints (Kaggle, needs the bumper data)
+python scripts/eval_bumperbeam.py --out $SCIPILOT_WORK/scipilot/artifacts/eval_v1 \
+    --reference results/bumperbeam_v1_2026-11-10/reference_numbers.json
+```
+
+- `splits/bumperbeam_v0.1.json` is frozen (fingerprint `6a8843168e18c9a6`). The
+  harness refuses a split file whose fingerprint does not match its contents, and
+  refuses results scored on any other runs.
+- The command exits with code 1 if a reproduction check fails, so CI catches drift.
+- Current report: [`reports/baseline_v1.md`](reports/baseline_v1.md). No model passes
+  Gate 2 yet: kNN meets 4 of 8 targets, both MeshGraphNets meet 0.
+
 ## Data licence
 
 The bumper-beam generator deck is CC BY-NC 4.0 (Altair Engineering) and the dataset card declares no

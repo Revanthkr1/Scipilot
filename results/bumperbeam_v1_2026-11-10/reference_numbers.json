@@ -1,0 +1,60 @@
+{
+ "_note": "Headline numbers of the 10 Nov 2026 run, rounded to 2 decimals. The harness must reproduce each within 0.01. Win counts must match exactly.",
+ "field_mean_position_error_mm": {
+  "knn_k2": {
+   "val": 3.25,
+   "test_interp": 3.94,
+   "test_extrap_thickness": 8.75,
+   "test_extrap_pole": 11.35
+  },
+  "scipilot_mgn": {
+   "val": 5.27,
+   "test_interp": 5.68,
+   "test_extrap_thickness": 9.95,
+   "test_extrap_pole": 9.13
+  },
+  "physicsnemo_mgn": {
+   "val": 5.34,
+   "test_interp": 5.62,
+   "test_extrap_thickness": 9.08,
+   "test_extrap_pole": 9.28
+  }
+ },
+ "kpi_mae": {
+  "knn_k2": {
+   "val": {
+    "max_crush_mm": 12.92,
+    "rigid_body_max_travel_mm": 3.47,
+    "energy_absorbed_J": 14.3
+   }
+  },
+  "scipilot_mgn": {
+   "val": {
+    "max_crush_mm": 25.79,
+    "rigid_body_max_travel_mm": 24.29,
+    "energy_absorbed_J": 83.34
+   }
+  },
+  "physicsnemo_mgn": {
+   "val": {
+    "max_crush_mm": 24.68,
+    "rigid_body_max_travel_mm": 24.4,
+    "energy_absorbed_J": 93.88
+   }
+  }
+ },
+ "wins_vs_reference": {
+  "scipilot_mgn": {
+   "val": 1,
+   "test_interp": 1,
+   "test_extrap_thickness": 5,
+   "test_extrap_pole": 7
+  },
+  "physicsnemo_mgn": {
+   "val": 1,
+   "test_interp": 1,
+   "test_extrap_thickness": 5,
+   "test_extrap_pole": 8
+  }
+ }
+}
