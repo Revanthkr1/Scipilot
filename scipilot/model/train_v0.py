@@ -36,16 +36,29 @@ def split_targets(U: np.ndarray, rigid_members) -> tuple[np.ndarray, np.ndarray]
     return r, U - r[:, None, :]
 
 
-def fit_scales(cases, rigid_members, valid) -> tuple[np.ndarray, np.ndarray]:
+def fit_scales(cases, rigid_members, valid, mode: str = "isotropic") -> tuple[np.ndarray, np.ndarray]:
+    """Target scales (mm per normalised unit).
+
+    isotropic (default): ONE scale for all axes and both heads = RMS of the deformation
+      components. The loss is then proportional to squared error in mm, the same quantity the
+      pass marks measure, and a rigid-motion error (which shifts every node) costs what it costs
+      in mm. Found on Kaggle 13 Dec: per-axis scales (x 66, y 14, z 2 mm) made a 0.1 mm z error
+      weigh as much as a 3 mm x error, and the 1-run fit stalled at 1.68 mm.
+    per_axis: separate std per axis and head (the week-4 first attempt; kept for comparison).
+    """
     ds, rs = [], []
     for c in cases:
         r, d = split_targets(c.U, rigid_members)
         ds.append(d[1:, valid].reshape(-1, 3))
         rs.append(r[1:])
-    d_std = np.concatenate(ds).std(0)
-    r_std = np.concatenate(rs).std(0)
-    # an axis that barely moves (e.g. z) gets a floor of 1 % of the largest axis, so its
-    # near-zero targets are not blown up into noise by a tiny divisor
+    d_all, r_all = np.concatenate(ds), np.concatenate(rs)
+    if mode == "isotropic":
+        s = max(float(np.sqrt((d_all ** 2).mean())), 1e-3)
+        return np.full(3, s), np.full(3, s)
+    if mode != "per_axis":
+        raise ValueError(f"unknown scale mode {mode!r}")
+    d_std, r_std = d_all.std(0), r_all.std(0)
+    # an axis that barely moves gets a floor of 1 % of the largest axis
     return np.maximum(d_std, max(1e-3, 0.01 * d_std.max())), np.maximum(r_std, max(1e-3, 0.01 * r_std.max()))
 
 
@@ -105,18 +118,40 @@ def predict_case(model, G: GeometryTensors, c: CaseData, device, chunk: int = 20
     return out
 
 
-def evaluate(model, G, cases, valid, device) -> dict:
-    per = {}
+def evaluate(model, G, cases, valid, device, rigid_members=None) -> dict:
+    """Mean node position error (mm) per case, plus where it comes from."""
+    per, br = {}, {}
     for c in cases:
         p = predict_case(model, G, c, device)
         per[c.case_id] = case_metrics(p, c.U, valid, c.times > 0)
+        fm = c.times > 0
+        e = (p - c.U)[fm][:, valid]                                           # T', n, 3
+        b = {"per_axis_mean_abs_mm": np.abs(e).mean((0, 1)).round(4).tolist()}
+        if rigid_members is not None and len(rigid_members):
+            r_t, d_t = split_targets(c.U, rigid_members)
+            r_p, _ = split_targets(p, rigid_members)
+            b["rigid_mean_error_mm"] = float(np.linalg.norm(r_p - r_t, axis=-1)[fm].mean())
+            mag = np.linalg.norm(d_t[:, valid], axis=-1).max(0)              # node's largest deformation
+            top = mag >= np.quantile(mag, 0.95)
+            en = np.linalg.norm(e, axis=-1)
+            b["crush_zone_top5pct_mm"] = float(en[:, top].mean())
+            b["rest_mm"] = float(en[:, ~top].mean())
+        b["per_frame_mm"] = np.linalg.norm(e, axis=-1).mean(1).round(3).tolist()
+        br[c.case_id] = b
     v = np.array([m["mean_position_error"] for m in per.values()])
-    return {"mean_position_error_mm": float(v.mean()), "per_case": per}
+    return {"mean_position_error_mm": float(v.mean()), "per_case": per, "breakdown": br}
 
 
 def train(model, G, cases, rigid_members, valid, device, *, steps=500, lr=3e-4, warmup=0.05,
-          n_query=16000, n_frames=8, amp=True, log_every=50, seed=0, log=print, max_minutes=None):
-    """AdamW, linear warm-up then cosine decay; fp16 autocast on CUDA."""
+          n_query=16000, n_frames=8, amp=True, log_every=50, seed=0, log=print, max_minutes=None,
+          batch_cases=1):
+    """AdamW, linear warm-up then cosine decay; fp16 autocast on CUDA.
+
+    batch_cases: distinct runs per optimiser step (gradients accumulated). With one run per
+    step, 8 runs pulled the model back and forth (loss 0.05 <-> 0.69 on Kaggle, 13 Dec).
+    """
+    import warnings
+    warnings.filterwarnings("ignore", message="Detected call of `lr_scheduler.step()` before")
     model.to(device).train()
     torch.manual_seed(seed)
     sampler = Sampler(cases, rigid_members, valid, model_t_max(model), seed)
@@ -129,18 +164,20 @@ def train(model, G, cases, rigid_members, valid, device, *, steps=500, lr=3e-4, 
     t0, hist = time.time(), []
     rng = np.random.default_rng(seed)
     for s in range(steps):
-        c = cases[int(rng.integers(len(cases)))]
-        q, fr, r_t, d_t = sampler.draw(c, n_query, n_frames)
-        with torch.autocast(device.type, dtype=torch.float16, enabled=use_amp):
-            loss, lf, lr_ = step_loss(model, G, c, q, fr, r_t, d_t, device)
         opt.zero_grad(set_to_none=True)
-        scaler.scale(loss).backward()
+        picks = rng.choice(len(cases), size=min(batch_cases, len(cases)), replace=False)
+        loss_v, lf, lr_ = 0.0, 0.0, 0.0
+        for i in picks:                                      # gradient accumulation over distinct runs
+            q, fr, r_t, d_t = sampler.draw(cases[int(i)], n_query, n_frames)
+            with torch.autocast(device.type, dtype=torch.float16, enabled=use_amp):
+                loss, a_, b_ = step_loss(model, G, cases[int(i)], q, fr, r_t, d_t, device)
+            scaler.scale(loss / len(picks)).backward()
+            loss_v, lf, lr_ = loss_v + float(loss.detach()) / len(picks), lf + a_ / len(picks), lr_ + b_ / len(picks)
         scaler.unscale_(opt)
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         scaler.step(opt)
         scaler.update()
         sched.step()
-        loss_v = float(loss.detach())
         hist.append((s, loss_v, lf, lr_))
         if log and (s % log_every == 0 or s == steps - 1):
             log(f"step {s:5d} loss {loss_v:.5f} (field {lf:.5f}, rigid {lr_:.5f}) lr {sched.get_last_lr()[0]:.2e} "

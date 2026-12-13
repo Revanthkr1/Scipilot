@@ -53,6 +53,9 @@ def main(argv=None) -> int:
     ap.add_argument("--shards", default=None)
     ap.add_argument("--max-minutes", type=float, default=60)
     ap.add_argument("--val", type=int, default=4, help="val runs to report (information only)")
+    ap.add_argument("--scale-mode", default="isotropic", choices=["isotropic", "per_axis"])
+    ap.add_argument("--batch-cases", type=int, default=None, help="runs per step (default min(4, runs))")
+    ap.add_argument("--tag", default="")
     a = ap.parse_args(argv)
     steps = a.steps or (1500 if a.runs == 1 else 3000)
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -76,7 +79,8 @@ def main(argv=None) -> int:
     va = [bumper_case(ds.load(i), coords) for i in val_ids]
     model = CrashModelV0(ModelConfig(node_feat_dim=3))
     model.t_max = 100.0
-    d_s, r_s = fit_scales(tr, gz["rigid_members"], valid)
+    d_s, r_s = fit_scales(tr, gz["rigid_members"], valid, a.scale_mode)
+    bc = a.batch_cases or min(4, a.runs)
     model.d_scale.copy_(torch.tensor(d_s, dtype=torch.float32))
     model.r_scale.copy_(torch.tensor(r_s, dtype=torch.float32))
     G = GeometryTensors(geo, dev)
@@ -86,9 +90,9 @@ def main(argv=None) -> int:
 
     t0 = time.time()
     hist = train(model, G, tr, gz["rigid_members"], valid, dev, steps=steps, lr=a.lr, max_minutes=a.max_minutes,
-                 log=lambda s: print(s, flush=True), log_every=max(1, steps // 20))
+                 log=lambda s: print(s, flush=True), log_every=max(1, steps // 20), batch_cases=bc)
     train_s = time.time() - t0
-    fit = evaluate(model, G, tr, valid, dev)
+    fit = evaluate(model, G, tr, valid, dev, gz["rigid_members"])
     val = evaluate(model, G, va, valid, dev) if va else None
     limit = PASS_MM.get(a.runs, 2.0)
     res = {"runs": train_ids, "steps_done": len(hist), "train_seconds": round(train_s, 1),
@@ -96,14 +100,19 @@ def main(argv=None) -> int:
            "memorised_mean_position_error_mm": fit["mean_position_error_mm"], "pass_limit_mm": limit,
            "passed": fit["mean_position_error_mm"] < limit,
            "val_mean_position_error_mm_info_only": val["mean_position_error_mm"] if val else None,
-           "final_loss": hist[-1][1], "device": str(dev),
+           "final_loss": hist[-1][1], "scale_mode": a.scale_mode, "batch_cases": bc,
+           "breakdown": fit["breakdown"], "device": str(dev),
            "gpu": torch.cuda.get_device_name(0) if dev.type == "cuda" else None,
            "peak_gpu_memory_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2) if dev.type == "cuda" else None}
-    out = artifacts_dir() / "runs" / f"v0_overfit_{a.runs}"
+    out = artifacts_dir() / "runs" / f"v0_overfit_{a.runs}{a.tag}"
     out.mkdir(parents=True, exist_ok=True)
     (out / "result.json").write_text(json.dumps(res, indent=1))
     torch.save({"model": model.state_dict(), "config": model.config_dict(), "t_max": model.t_max}, out / "model.pt")
-    print(json.dumps(res, indent=1))
+    print(json.dumps({k: v for k, v in res.items() if k != "breakdown"}, indent=1))
+    for cid, b in res["breakdown"].items():
+        print(f"  {cid}: rigid {b.get('rigid_mean_error_mm', float('nan')):.2f} mm | crush zone "
+              f"{b.get('crush_zone_top5pct_mm', float('nan')):.2f} | rest {b.get('rest_mm', float('nan')):.2f} | "
+              f"axes {b['per_axis_mean_abs_mm']} | by frame {b['per_frame_mm']}")
     print("PASS" if res["passed"] else "FAIL: debug before week 5", f"({res['memorised_mean_position_error_mm']:.3f} mm, limit {limit} mm)")
     return 0 if res["passed"] else 1
 
