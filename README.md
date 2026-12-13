@@ -135,8 +135,17 @@ manifest with licence, units, splits and the measured error of each field's code
 `scripts/convert_bumperbeam_shards.py` wrote the bumper beam as 131 cases in 9 shards
 (151 MB); worst displacement difference from the source: 0.0029 mm (limit 0.01 mm).
 
-**Gate 1 status:** tests green ✅ · harness reproduces 10 Nov ✅ · bumper shards ✅ ·
-one solver run timed ✅ · Zenodo shards ⬜ (waiting for the Excel file).
+`scripts/convert_zenodo_shards.py` reads the Zenodo crash-box workbook (record 22025565,
+CC BY 4.0; 96 tubes = 6 cross-section codes x 16 thicknesses 1.0-2.5 mm): energy and
+displacement curves plus KPIs (peak displacement and energy, rebound, mean crush force).
+The two off-grid rows per simulation are exact peaks; simulation 78's displacement peak row
+contradicts its curve, so the curve maximum is used and a warning is stored with the case.
+Units are not stated in the file (ms, J, mm assumed). Frozen split
+`splits/zenodo_crashbox_v0.1.json` (fingerprint `6194b440251a7b71`): 64 train, 11 val,
+6 thickness extrapolation (2.5 mm), 15 unseen cross-section (shape code 5). Shards: 5.4 MB.
+
+**Gate 1: passed (13 Dec 2026).** Tests green ✅ · harness reproduces 10 Nov ✅ · bumper
+shards ✅ · Zenodo shards ✅ · one solver run timed ✅.
 
 ## Data licence
 

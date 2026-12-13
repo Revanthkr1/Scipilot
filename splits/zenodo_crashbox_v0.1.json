@@ -1,0 +1,323 @@
+{
+ "split_version": "0.1.0",
+ "seed": 0,
+ "val_fraction": 0.15,
+ "extrapolation_rules": [
+  {
+   "split": "test_extrap_thickness",
+   "param": "thickness",
+   "op": ">=",
+   "value": 2.45
+  },
+  {
+   "split": "test_shape",
+   "param": "shape_type",
+   "op": "==",
+   "value": 5.0
+  }
+ ],
+ "author_holdout": "__none__",
+ "counts": {
+  "test_extrap_thickness": 6,
+  "test_shape": 15,
+  "train": 64,
+  "val": 11
+ },
+ "parameter_ranges": {
+  "test_extrap_thickness": {
+   "corner_radius": [
+    10.0,
+    24.0
+   ],
+   "dim_1": [
+    96.0,
+    111.0
+   ],
+   "dim_2": [
+    0.0,
+    110.0
+   ],
+   "shape_type": [
+    0.0,
+    5.0
+   ],
+   "thickness": [
+    2.5,
+    2.5
+   ]
+  },
+  "test_shape": {
+   "corner_radius": [
+    17.0,
+    17.0
+   ],
+   "dim_1": [
+    96.0,
+    96.0
+   ],
+   "dim_2": [
+    0.0,
+    0.0
+   ],
+   "shape_type": [
+    5.0,
+    5.0
+   ],
+   "thickness": [
+    1.0,
+    2.4
+   ]
+  },
+  "train": {
+   "corner_radius": [
+    10.0,
+    24.0
+   ],
+   "dim_1": [
+    104.0,
+    111.0
+   ],
+   "dim_2": [
+    0.0,
+    110.0
+   ],
+   "shape_type": [
+    0.0,
+    4.0
+   ],
+   "thickness": [
+    1.0,
+    2.4
+   ]
+  },
+  "val": {
+   "corner_radius": [
+    10.0,
+    24.0
+   ],
+   "dim_1": [
+    104.0,
+    111.0
+   ],
+   "dim_2": [
+    0.0,
+    110.0
+   ],
+   "shape_type": [
+    0.0,
+    4.0
+   ],
+   "thickness": [
+    1.0,
+    2.3
+   ]
+  }
+ },
+ "fingerprint": "6194b440251a7b71",
+ "members": {
+  "test_extrap_thickness": [
+   "zc016",
+   "zc032",
+   "zc048",
+   "zc064",
+   "zc080",
+   "zc096"
+  ],
+  "test_shape": [
+   "zc081",
+   "zc082",
+   "zc083",
+   "zc084",
+   "zc085",
+   "zc086",
+   "zc087",
+   "zc088",
+   "zc089",
+   "zc090",
+   "zc091",
+   "zc092",
+   "zc093",
+   "zc094",
+   "zc095"
+  ],
+  "train": [
+   "zc001",
+   "zc002",
+   "zc003",
+   "zc004",
+   "zc005",
+   "zc007",
+   "zc008",
+   "zc010",
+   "zc011",
+   "zc012",
+   "zc013",
+   "zc014",
+   "zc015",
+   "zc017",
+   "zc019",
+   "zc020",
+   "zc021",
+   "zc022",
+   "zc023",
+   "zc024",
+   "zc025",
+   "zc026",
+   "zc027",
+   "zc028",
+   "zc029",
+   "zc030",
+   "zc031",
+   "zc033",
+   "zc034",
+   "zc035",
+   "zc036",
+   "zc037",
+   "zc039",
+   "zc040",
+   "zc041",
+   "zc043",
+   "zc044",
+   "zc045",
+   "zc046",
+   "zc047",
+   "zc050",
+   "zc052",
+   "zc053",
+   "zc054",
+   "zc055",
+   "zc056",
+   "zc057",
+   "zc058",
+   "zc059",
+   "zc060",
+   "zc061",
+   "zc063",
+   "zc065",
+   "zc067",
+   "zc068",
+   "zc070",
+   "zc071",
+   "zc072",
+   "zc073",
+   "zc074",
+   "zc076",
+   "zc077",
+   "zc078",
+   "zc079"
+  ],
+  "val": [
+   "zc006",
+   "zc009",
+   "zc018",
+   "zc038",
+   "zc042",
+   "zc049",
+   "zc051",
+   "zc062",
+   "zc066",
+   "zc069",
+   "zc075"
+  ]
+ },
+ "assignment": {
+  "zc001": "train",
+  "zc002": "train",
+  "zc003": "train",
+  "zc004": "train",
+  "zc005": "train",
+  "zc006": "val",
+  "zc007": "train",
+  "zc008": "train",
+  "zc009": "val",
+  "zc010": "train",
+  "zc011": "train",
+  "zc012": "train",
+  "zc013": "train",
+  "zc014": "train",
+  "zc015": "train",
+  "zc016": "test_extrap_thickness",
+  "zc017": "train",
+  "zc018": "val",
+  "zc019": "train",
+  "zc020": "train",
+  "zc021": "train",
+  "zc022": "train",
+  "zc023": "train",
+  "zc024": "train",
+  "zc025": "train",
+  "zc026": "train",
+  "zc027": "train",
+  "zc028": "train",
+  "zc029": "train",
+  "zc030": "train",
+  "zc031": "train",
+  "zc032": "test_extrap_thickness",
+  "zc033": "train",
+  "zc034": "train",
+  "zc035": "train",
+  "zc036": "train",
+  "zc037": "train",
+  "zc038": "val",
+  "zc039": "train",
+  "zc040": "train",
+  "zc041": "train",
+  "zc042": "val",
+  "zc043": "train",
+  "zc044": "train",
+  "zc045": "train",
+  "zc046": "train",
+  "zc047": "train",
+  "zc048": "test_extrap_thickness",
+  "zc049": "val",
+  "zc050": "train",
+  "zc051": "val",
+  "zc052": "train",
+  "zc053": "train",
+  "zc054": "train",
+  "zc055": "train",
+  "zc056": "train",
+  "zc057": "train",
+  "zc058": "train",
+  "zc059": "train",
+  "zc060": "train",
+  "zc061": "train",
+  "zc062": "val",
+  "zc063": "train",
+  "zc064": "test_extrap_thickness",
+  "zc065": "train",
+  "zc066": "val",
+  "zc067": "train",
+  "zc068": "train",
+  "zc069": "val",
+  "zc070": "train",
+  "zc071": "train",
+  "zc072": "train",
+  "zc073": "train",
+  "zc074": "train",
+  "zc075": "val",
+  "zc076": "train",
+  "zc077": "train",
+  "zc078": "train",
+  "zc079": "train",
+  "zc080": "test_extrap_thickness",
+  "zc081": "test_shape",
+  "zc082": "test_shape",
+  "zc083": "test_shape",
+  "zc084": "test_shape",
+  "zc085": "test_shape",
+  "zc086": "test_shape",
+  "zc087": "test_shape",
+  "zc088": "test_shape",
+  "zc089": "test_shape",
+  "zc090": "test_shape",
+  "zc091": "test_shape",
+  "zc092": "test_shape",
+  "zc093": "test_shape",
+  "zc094": "test_shape",
+  "zc095": "test_shape",
+  "zc096": "test_extrap_thickness"
+ },
+ "dataset": "zenodo_crashbox",
+ "source_sha256": "d8efacdc07a9b00082ff02eff1915e3b673fb0a27e70f2af423c09ac5428463e"
+}

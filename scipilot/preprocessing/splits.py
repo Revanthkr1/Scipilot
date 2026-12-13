@@ -21,6 +21,7 @@ OPS = {
     ">=": lambda x, v: x >= v,
     "<=": lambda x, v: x <= v,
     "abs>=": lambda x, v: abs(x) >= v,
+    "==": lambda x, v: x == v,
 }
 
 
@@ -61,8 +62,10 @@ def make_splits(cases: list[dict], *, seed: int, val_fraction: float,
     splits = sorted(set(assignment.values()))
     members = {s: sorted(i for i, a in assignment.items() if a == s) for s in splits}
     names = sorted({k for c in cases for k in c["params"]})
-    ranges = {s: {k: [min(by_id[i]["params"][k] for i in m), max(by_id[i]["params"][k] for i in m)]
-                  for k in names} for s, m in members.items()}
+    def _range(m, k):                               # a parameter may be absent for some cases
+        v = [by_id[i]["params"][k] for i in m if k in by_id[i]["params"]]
+        return [min(v), max(v)] if v else None
+    ranges = {s: {k: r for k in names if (r := _range(m, k)) is not None} for s, m in members.items()}
     body = json.dumps(assignment, sort_keys=True).encode()
     return {
         "split_version": SPLIT_VERSION, "seed": seed, "val_fraction": val_fraction,

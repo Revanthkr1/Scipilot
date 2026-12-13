@@ -61,3 +61,13 @@ def test_bad_inputs_raise():
                     extrapolation_rules=[{"split": "x", "param": "t", "op": "~", "value": 0}])
     with pytest.raises(ValueError, match="duplicate"):
         make_splits(cases + cases[:1], seed=0, val_fraction=0.2, extrapolation_rules=RULES)
+
+def test_equality_rule_and_absent_parameters():
+    cases = [{"case_id": f"c{i}", "source_split": "ALL",
+              "params": {"shape": float(i % 3), **({"r": 10.0} if i % 2 else {})}} for i in range(12)]
+    r = make_splits(cases, seed=0, val_fraction=0.2,
+                    extrapolation_rules=[{"split": "test_shape", "param": "shape", "op": "==", "value": 2.0}],
+                    author_holdout="__none__")
+    assert sorted(r["members"]["test_shape"]) == sorted(f"c{i}" for i in range(12) if i % 3 == 2)
+    assert check_no_rule_leak(r, cases) == []
+    assert r["parameter_ranges"]["train"]["r"] == [10.0, 10.0]           # computed only where present
