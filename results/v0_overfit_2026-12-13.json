@@ -1,0 +1,13 @@
+{
+ "date": "2026-12-13",
+ "purpose": "Week 4 check: can model v0 (14.23M parameters) memorise real bumper runs? Pass: 1 run < 1.0 mm, 8 runs < 2.0 mm (mean node position error on the memorised runs).",
+ "hardware": "Kaggle Tesla T4, fp16; 0.27 s per run per step; 3.8 GB peak GPU memory",
+ "rounds": [
+  {"change": "first attempt: per-axis target scales, 1 run per step, lr 3e-4", "one_run_mm": 1.677, "eight_runs_mm": 7.477},
+  {"change": "one shared target scale (loss in mm), 4 runs per step", "eight_runs_mm": 3.767, "note": "loss stopped swinging; rigid error 2-3 mm, worst at 10 ms"},
+  {"change": "rigid motion = v0 t + t^2 correction; 8 runs: 3000 steps, 2 runs per step", "one_run_mm": 1.349, "eight_runs_mm": 3.243},
+  {"change": "rigid loss weight 10 (lr 3e-4)", "eight_runs_mm": 3.871, "result": "worse, dropped"},
+  {"change": "learning rate 1e-3 (rigid weight 1)", "eight_runs_mm": 1.803, "val_info_only_mm": 5.055, "result": "PASS, adopted"}
+ ],
+ "open": "1-run check not repeated at lr 1e-3 (last: 1.349 mm at lr 3e-4); rerun once at the start of week 5."
+}

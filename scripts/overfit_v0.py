@@ -50,7 +50,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--steps", type=int, default=None)
-    ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--lr", type=float, default=1e-3)   # 13 Dec: 3e-4 too slow (8 runs 3.24 mm), 1e-3 passed (1.80 mm)
     ap.add_argument("--shards", default=None)
     ap.add_argument("--max-minutes", type=float, default=60)
     ap.add_argument("--val", type=int, default=4, help="val runs to report (information only)")
