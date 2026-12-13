@@ -1,5 +1,6 @@
 """Model v0 on synthetic meshes: geometry, shapes, size, invariances, and learning one case."""
 import numpy as np
+import pytest
 import torch
 
 from scipilot.model.geometry import build_geometry
@@ -69,14 +70,15 @@ def test_rigid_deformation_split():
     np.testing.assert_allclose(d[:, [1, 2]].mean(1), 0, atol=1e-12)
 
 
-def test_learns_one_synthetic_crash():
+@pytest.mark.parametrize("known_v0", [False, True])
+def test_learns_one_synthetic_crash(known_v0):
     torch.manual_seed(0)
     g, rig = geometry()
     X, T = g.coords, np.arange(0, 101, 10.0)
-    r = -2.5 * T[:, None] * np.array([1, 0, 0]) * (1 - T[:, None] / 250)
+    r = -2.5 * T[:, None] * np.array([1, 0, 0]) * (1 - T[:, None] / 250)      # starts at -2.5 mm/ms
     crush = np.clip(150 - X[:, 0], 0, None) / 150 * T[:, None] / 100 * 40
     U = r[:, None, :] + np.stack([crush, 0 * crush, 0 * crush], -1)
-    case = CaseData("c", U, T, np.ones((len(X), 1)), np.zeros(16))
+    case = CaseData("c", U, T, np.ones((len(X), 1)), np.zeros(16), np.array([-2.5, 0, 0]) if known_v0 else None)
     m = CrashModelV0(SMALL)
     valid = g.patch_of >= 0
     ds, rs = fit_scales([case], rig, valid)
@@ -86,4 +88,16 @@ def test_learns_one_synthetic_crash():
     before = evaluate(m, G, [case], valid, torch.device("cpu"))["mean_position_error_mm"]
     train(m, G, [case], rig, valid, torch.device("cpu"), steps=300, lr=3e-3, n_query=400, log=None)
     after = evaluate(m, G, [case], valid, torch.device("cpu"))["mean_position_error_mm"]
-    assert before > 50 and after < 2.0, (before, after)
+    assert before > 5 and after < 2.0, (before, after)
+
+
+def test_rigid_motion_starts_in_free_flight():
+    torch.manual_seed(0)
+    m = CrashModelV0(SMALL).eval()
+    g, _ = geometry()
+    G = GeometryTensors(g, "cpu")
+    v0 = torch.tensor([-2.0, 0.0, 0.0])
+    t = torch.tensor([0.0, 1e-3, 2e-3])
+    r = m(G, torch.ones(len(g.coords), 1), torch.zeros(16), torch.arange(5), t, v0=v0)["rigid"][0]
+    assert torch.all(r[0] == 0)
+    torch.testing.assert_close((r[2] - r[1]) / 1e-3, v0, atol=5e-3, rtol=0)  # slope = initial velocity

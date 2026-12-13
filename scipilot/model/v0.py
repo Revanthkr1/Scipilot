@@ -146,15 +146,24 @@ class CrashModelV0(nn.Module):
         return x, ctx, x[0].mean(0), load, rigid
 
     # ------------------------------------------------------------------ heads
-    def rigid_motion(self, pooled, load, rigid, t):
-        """(R, F, 3) normalised rigid displacement of each rigid group at times t (F,) in [0, 1]."""
+    def rigid_motion(self, pooled, load, rigid, t, v0=None):
+        """(R, F, 3) normalised rigid displacement of each rigid group at times t (F,) in [0, 1].
+
+        With v0:    r(t) = v0 * t + t^2 * head(t): free flight at the known initial velocity plus a learned
+        correction for how the crash slows the body. Exact at t = 0 (zero) and correct in slope.
+        v0: (3,) initial velocity in normalised units per unit of t (mm/ms * t_max / r_scale).
+        Without v0: r(t) = t * head(t).
+        Kaggle 13 Dec: without the free-flight term the rigid error was 2-3 mm and largest at 10 ms.
+        """
         if len(rigid) == 0:
             return torch.zeros(0, len(t), 3, device=t.device)
         F_ = len(t)
         pt = self.pe1(t[:, None])                                             # F, n
         z = torch.cat([pooled.expand(F_, -1), load.expand(F_, -1)], -1)
-        out = [self.rigid_head(torch.cat([z, r.expand(F_, -1), pt], -1)) for r in rigid]
-        return torch.stack(out) * t[None, :, None]                            # exactly zero at t = 0
+        out = torch.stack([self.rigid_head(torch.cat([z, r.expand(F_, -1), pt], -1)) for r in rigid])
+        if v0 is None:                                   # velocity unknown: learned motion, zero at t = 0
+            return out * t[None, :, None]
+        return v0[None, None, :] * t[None, :, None] + out * (t ** 2)[None, :, None]
 
     def field(self, g: GeometryTensors, tokens, node_feat, q_idx, t):
         """(F, Q, 3) normalised deformation relative to the rigid body at nodes q_idx and times t."""
@@ -170,9 +179,13 @@ class CrashModelV0(nn.Module):
         h = q[None] * (1 + s[:, None]) + b[:, None]                           # F, Q, D
         return self.field_head(h) * t[:, None, None]                          # exactly zero at t = 0
 
-    def forward(self, g: GeometryTensors, node_feat, global_feat, q_idx, t, extra_ctx=None):
+    def forward(self, g: GeometryTensors, node_feat, global_feat, q_idx, t, extra_ctx=None, v0=None):
         tokens, ctx, pooled, load, rigid = self.encode(g, node_feat, global_feat, extra_ctx)
-        return {"rigid": self.rigid_motion(pooled, load, rigid, t), "field": self.field(g, tokens, node_feat, q_idx, t)}
+        return {"rigid": self.rigid_motion(pooled, load, rigid, t, v0), "field": self.field(g, tokens, node_feat, q_idx, t)}
+
+    def v0_normalised(self, v0_mm_per_ms, t_max: float):
+        """Initial velocity (mm/ms) -> normalised rigid displacement per unit of normalised time."""
+        return torch.as_tensor(v0_mm_per_ms, dtype=torch.float32, device=self.r_scale.device) * t_max / self.r_scale
 
     def to_mm(self, out: dict, q_nodes_in_rigid=None) -> torch.Tensor:
         """(F, Q, 3) displacement in mm = rigid motion of group 0 + deformation."""

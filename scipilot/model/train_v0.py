@@ -29,6 +29,7 @@ class CaseData:
     times: np.ndarray             # (T,) ms
     node_feat: np.ndarray         # (N, node_feat_dim)
     global_feat: np.ndarray       # (global_dim,)
+    v0: np.ndarray | None = None  # (3,) initial rigid-body velocity, mm/ms (None = unknown)
 
 
 def split_targets(U: np.ndarray, rigid_members) -> tuple[np.ndarray, np.ndarray]:
@@ -90,7 +91,8 @@ def to_t(a, device, dtype=torch.float32):
 
 def step_loss(model: CrashModelV0, G: GeometryTensors, c: CaseData, q, fr, r_true, d_true, device, w_rigid=1.0):
     t = to_t(c.times[fr] / model_t_max(model), device)
-    out = model(G, to_t(c.node_feat, device), to_t(c.global_feat, device), to_t(q, device, torch.long), t)
+    v0 = None if c.v0 is None else model.v0_normalised(c.v0, model_t_max(model))
+    out = model(G, to_t(c.node_feat, device), to_t(c.global_feat, device), to_t(q, device, torch.long), t, v0=v0)
     d_hat = out["field"]
     l_field = ((d_hat - to_t(d_true, device) / model.d_scale) ** 2).mean()
     l_rigid = ((out["rigid"][0] - to_t(r_true, device) / model.r_scale) ** 2).mean() if out["rigid"].shape[0] else 0.0
@@ -107,7 +109,8 @@ def predict_case(model, G: GeometryTensors, c: CaseData, device, chunk: int = 20
     model.eval()
     t = to_t(c.times / model_t_max(model), device)
     tokens, ctx, pooled, load, rigid = model.encode(G, to_t(c.node_feat, device), to_t(c.global_feat, device))
-    r = model.rigid_motion(pooled, load, rigid, t)
+    v0 = None if c.v0 is None else model.v0_normalised(c.v0, model_t_max(model))
+    r = model.rigid_motion(pooled, load, rigid, t, v0)
     out = np.zeros(c.U.shape, np.float32)
     idx = torch.where(G.valid)[0]
     nf = to_t(c.node_feat, device)
@@ -130,7 +133,9 @@ def evaluate(model, G, cases, valid, device, rigid_members=None) -> dict:
         if rigid_members is not None and len(rigid_members):
             r_t, d_t = split_targets(c.U, rigid_members)
             r_p, _ = split_targets(p, rigid_members)
-            b["rigid_mean_error_mm"] = float(np.linalg.norm(r_p - r_t, axis=-1)[fm].mean())
+            re = np.linalg.norm(r_p - r_t, axis=-1)
+            b["rigid_mean_error_mm"] = float(re[fm].mean())
+            b["rigid_per_frame_mm"] = re[fm].round(3).tolist()
             mag = np.linalg.norm(d_t[:, valid], axis=-1).max(0)              # node's largest deformation
             top = mag >= np.quantile(mag, 0.95)
             en = np.linalg.norm(e, axis=-1)

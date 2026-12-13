@@ -42,7 +42,8 @@ def bumper_case(c, coords) -> CaseData:
     g = np.zeros(16, np.float32)
     g[:4] = [c.params["beam_shell_thickness"] / 2.0, pole_y / 500.0, c.params["impact_velocity_x"] / 5.0,
              POLE_RADIUS / 500.0]
-    return CaseData(c.case_id, c.fields["displacement"].astype(np.float64), c.times, node_feat, g)
+    v0 = np.array([c.params["impact_velocity_x"], 0.0, 0.0])                # /INIVEL, mm/ms
+    return CaseData(c.case_id, c.fields["displacement"].astype(np.float64), c.times, node_feat, g, v0)
 
 
 def main(argv=None) -> int:
@@ -56,9 +57,12 @@ def main(argv=None) -> int:
     ap.add_argument("--scale-mode", default="isotropic", choices=["isotropic", "per_axis"])
     ap.add_argument("--batch-cases", type=int, default=None, help="runs per step (default min(4, runs))")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--device", default=None, help="e.g. cuda:1 to run two checks in parallel")
     a = ap.parse_args(argv)
     steps = a.steps or (1500 if a.runs == 1 else 3000)
-    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    dev = torch.device(a.device or ("cuda" if torch.cuda.is_available() else "cpu"))
+    if dev.type == "cuda":
+        torch.cuda.set_device(dev)
 
     ds = ShardDataset(a.shards or work_dir() / "shards" / "bumperbeam_v1")
     gz = np.load(artifacts_dir() / "graph_bumperbeam_v1.npz")
@@ -102,15 +106,15 @@ def main(argv=None) -> int:
            "val_mean_position_error_mm_info_only": val["mean_position_error_mm"] if val else None,
            "final_loss": hist[-1][1], "scale_mode": a.scale_mode, "batch_cases": bc,
            "breakdown": fit["breakdown"], "device": str(dev),
-           "gpu": torch.cuda.get_device_name(0) if dev.type == "cuda" else None,
-           "peak_gpu_memory_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2) if dev.type == "cuda" else None}
+           "gpu": torch.cuda.get_device_name(dev) if dev.type == "cuda" else None,
+           "peak_gpu_memory_gb": round(torch.cuda.max_memory_allocated(dev) / 1e9, 2) if dev.type == "cuda" else None}
     out = artifacts_dir() / "runs" / f"v0_overfit_{a.runs}{a.tag}"
     out.mkdir(parents=True, exist_ok=True)
     (out / "result.json").write_text(json.dumps(res, indent=1))
     torch.save({"model": model.state_dict(), "config": model.config_dict(), "t_max": model.t_max}, out / "model.pt")
     print(json.dumps({k: v for k, v in res.items() if k != "breakdown"}, indent=1))
     for cid, b in res["breakdown"].items():
-        print(f"  {cid}: rigid {b.get('rigid_mean_error_mm', float('nan')):.2f} mm | crush zone "
+        print(f"  {cid}: rigid {b.get('rigid_mean_error_mm', float('nan')):.2f} mm (by frame {b.get('rigid_per_frame_mm')}) | crush zone "
               f"{b.get('crush_zone_top5pct_mm', float('nan')):.2f} | rest {b.get('rest_mm', float('nan')):.2f} | "
               f"axes {b['per_axis_mean_abs_mm']} | by frame {b['per_frame_mm']}")
     print("PASS" if res["passed"] else "FAIL: debug before week 5", f"({res['memorised_mean_position_error_mm']:.3f} mm, limit {limit} mm)")
