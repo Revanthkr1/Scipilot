@@ -1,0 +1,70 @@
+{
+ "models": {
+  "scipilot_mgn_s0": {
+   "best_epoch": 59,
+   "val_mean_position_error_mm": 5.271466155143797,
+   "n_parameters": 2334339,
+   "config": {
+    "model": "scipilot_mgn",
+    "hidden": 128,
+    "steps": 15,
+    "layers": 2,
+    "aggregation": "sum",
+    "epochs": 60,
+    "batch_size": 2,
+    "lr": 0.0001,
+    "lr_min": 1e-06,
+    "weight_decay": 0.0,
+    "grad_clip": 1.0,
+    "loss": "standardised",
+    "amp": true,
+    "seed": 0,
+    "eval_every": 5,
+    "max_minutes": 170.0,
+    "notes": {
+     "split": "6a8843168e18c9a6",
+     "data": "bumperbeam_disp_v1",
+     "graph": "graph_bumperbeam_v1",
+     "strategy": "time-conditioned (B)"
+    }
+   },
+   "best.pt_sha256": "baf7bc80d0cae22e9f96c382f78475768aab109ecb9321dbd03c5db10c640dd9"
+  },
+  "physicsnemo_mgn_s0": {
+   "best_epoch": 54,
+   "val_mean_position_error_mm": 5.344468861194657,
+   "n_parameters": 2334339,
+   "config": {
+    "model": "physicsnemo_mgn",
+    "hidden": 128,
+    "steps": 15,
+    "layers": 2,
+    "aggregation": "sum",
+    "epochs": 60,
+    "batch_size": 2,
+    "lr": 0.0001,
+    "lr_min": 1e-06,
+    "weight_decay": 0.0,
+    "grad_clip": 1.0,
+    "loss": "standardised",
+    "amp": true,
+    "seed": 0,
+    "eval_every": 5,
+    "max_minutes": 170.0,
+    "notes": {
+     "split": "6a8843168e18c9a6",
+     "data": "bumperbeam_disp_v1",
+     "graph": "graph_bumperbeam_v1",
+     "strategy": "time-conditioned (B)"
+    }
+   },
+   "best.pt_sha256": "6824f6ca7a14fe5afb58fe275b8e98bff2f2b28138840d440fb6da693c54fbc1"
+  }
+ },
+ "notes": [
+  "Trained on 83 OpenRadioss bumper-beam runs (HF AIRBORNEPANDA/BumperBeamCrashExample, rev 78f1302); deck licence CC BY-NC 4.0, non-commercial use only.",
+  "Valid range: beam_shell_thickness 1.2-2.0 mm, |pole_offset_y| <= 500 mm, impact_velocity_x -5 mm/ms. Outside that range the prediction is an extrapolation.",
+  "Units: kg-mm-ms. Outputs are nodal displacements in mm for the 13,676 exported nodes.",
+  "Load: ck = torch.load(\"best.pt\", weights_only=False); cfg = json.load(open(\"config.json\")); the normalisation statistics are in cfg[\"normalisation\"]."
+ ]
+}

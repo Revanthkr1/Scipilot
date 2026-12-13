@@ -1,0 +1,90 @@
+# SciPilot
+
+Crash-simulation surrogates built on one solver-independent data format. This repository holds the
+canonical crash schema, solver adapters (curated VTP, OpenRadioss decks), run-level splits, field and
+engineering metrics, baselines and MeshGraphNet models, plus the first benchmark results on the
+OpenRadioss bumper beam.
+
+Status: Milestone 1 of the execution plan (foundation). The next model, v0, adds a rigid-motion head,
+retrieval of nearest training runs and an ensemble for uncertainty.
+
+## Layout
+
+```
+scipilot/
+  core/            units (kg-mm-ms), paths
+  schemas/         CrashCase: the one format every adapter produces
+  ingestion/       adapter contract, bumper-beam VTP adapter, OpenRadioss deck parser, deck-to-mesh mapping
+  preprocessing/   run-level splits, typed graph (mesh, rigid, joint edges), rigidity test, packing
+  validation/      field metrics, crash KPIs, ranking agreement
+  physics_ai/      baselines (zero motion, mean field, parameter kNN), MeshGraphNet, data, training
+scripts/           kaggle_fetch_bumperbeam.py: pinned, checksum-verified download of the bumper-beam data
+notebooks/         the Kaggle notebook that produced the November results
+results/           result files of each benchmark run
+tests/             unit tests (synthetic inputs only)
+train_bumperbeam.py  command-line training entry point
+```
+
+## Install and test
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # or a CUDA build on GPU machines
+pip install -e ".[dev]"
+pytest                                  # 58 tests, under 30 s on a CPU
+```
+
+PhysicsNeMo is optional (`pip install -e ".[physicsnemo]"`); it is imported only when its model is used.
+
+## Where data and outputs go
+
+Set `SCIPILOT_WORK` to a working folder (default `/kaggle/working`, so the Kaggle notebook runs
+unchanged):
+
+```bash
+export SCIPILOT_WORK=$HOME/scipilot_work
+python scripts/kaggle_fetch_bumperbeam.py --out $SCIPILOT_WORK/bumperbeam
+```
+
+Raw data, packed arrays and checkpoints are never committed (see `.gitignore`).
+
+## Running on Kaggle
+
+1. Settings: Accelerator GPU T4 x2, Internet on.
+2. In a cell: `!git clone https://github.com/<you>/scipilot.git && pip install -e scipilot`
+3. Run the notebook in `notebooks/` or call `train_bumperbeam.py` directly.
+
+## Results: bumper beam, 10 November 2026
+
+Data: 131 OpenRadioss runs (shell thickness 1.2-2.0 mm, pole offset -500 to +500 mm), 83 training runs,
+split fingerprint `6a8843168e18c9a6`. Metric: mean node position error (mm) over all real nodes, frames
+10-100 ms. Full numbers in `results/bumperbeam_v1_2026-11-10/`.
+
+| Set | kNN (k = 2) | MeshGraphNet (ours) | MeshGraphNet (PhysicsNeMo) |
+| --- | --- | --- | --- |
+| Validation (15 runs) | **3.25** | 5.27 | 5.34 |
+| In-range test (7) | **3.94** | 5.68 | 5.62 |
+| Thickness extrapolation (16) | **8.75** | 9.95 | 9.08 |
+| Pole extrapolation (10) | 11.35 | **9.13** | 9.28 |
+
+Engineering KPIs on validation (mean absolute error; spread = standard deviation of the true values):
+
+| KPI | kNN | MeshGraphNet (ours) | Spread |
+| --- | --- | --- | --- |
+| Max crush (mm) | 12.9 | 25.8 | 28.7 |
+| Rigid-body travel (mm) | 3.5 | 24.3 | 24.9 |
+| Energy absorbed (J) | 14 | 83 | 84 |
+| Design-ranking agreement | 0.88-0.93 | 0.53-0.64 | (0.5 = chance) |
+
+Findings:
+
+- kNN is better inside the training range (MeshGraphNet better on 1 of 15 validation runs, sign test
+  p = 0.001). The MeshGraphNet's edge in pole extrapolation (7 of 10 runs) is not significant (p = 0.34).
+- The MeshGraphNet's KPI errors are as large as the real differences between designs: it does not
+  learn the rigid-body motion, so it cannot rank designs. This motivates the separate rigid-motion head
+  in model v0.
+- One seed only; differences between the two MeshGraphNets are within noise.
+
+## Data licence
+
+The bumper-beam generator deck is CC BY-NC 4.0 (Altair Engineering) and the dataset card declares no
+licence: results and models trained on it are for non-commercial research only.
