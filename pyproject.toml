@@ -12,11 +12,13 @@ dependencies = [
     "numpy",
     "pydantic>=2",
     "pyvista>=0.43",
+    "scipy",
     "torch>=2.2",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+fetch = ["huggingface_hub"]
 physicsnemo = ["nvidia-physicsnemo==2.2.2", "torch-geometric==2.8.1"]
 
 [tool.setuptools.packages.find]
