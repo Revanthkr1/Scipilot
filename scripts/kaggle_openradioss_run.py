@@ -59,17 +59,25 @@ def get(url: str, dest: Path) -> Path:
 
 
 def install_openradioss(dest: Path, tag: str | None) -> dict:
-    api = f"https://api.github.com/repos/OpenRadioss/OpenRadioss/releases/{'tags/' + tag if tag else 'latest'}"
-    rel = json.loads(urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "scipilot"}),
-                                            timeout=60).read())
+    """OpenRadioss publishes every build as a pre-release, so /releases/latest is 404.
+    List recent releases and take the newest with a Linux zip (or the requested tag)."""
+    hdr = {"User-Agent": "scipilot", "Accept": "application/vnd.github+json"}
+    api = "https://api.github.com/repos/OpenRadioss/OpenRadioss/releases?per_page=20"
+    rels = json.loads(urllib.request.urlopen(urllib.request.Request(api, headers=hdr), timeout=60).read())
+    rel = next((r for r in rels if (tag is None or r["tag_name"] == tag)
+                and any(a["name"] == "OpenRadioss_linux64.zip" for a in r["assets"])), None)
+    if rel is None:
+        raise SystemExit(f"no release with OpenRadioss_linux64.zip (tag={tag}); tags seen: "
+                         f"{[r['tag_name'] for r in rels][:10]}")
     asset = next(a for a in rel["assets"] if a["name"] == "OpenRadioss_linux64.zip")
+    print("OpenRadioss release:", rel["tag_name"], f"({asset['size'] / 1e6:.0f} MB)", flush=True)
     z = get(asset["browser_download_url"], dest / "OpenRadioss_linux64.zip")
     with zipfile.ZipFile(z) as zf:
         zf.extractall(dest)
     home = next(p.parent.parent for p in dest.rglob("exec/starter_linux64*"))
     for p in (home / "exec").iterdir():
         p.chmod(0o755)
-    return {"tag": rel["tag_name"], "zip_sha256": sha256(z), "home": str(home)}
+    return {"tag": rel["tag_name"], "published": rel.get("published_at"), "zip_sha256": sha256(z), "home": str(home)}
 
 
 def pick(execdir: Path, prefix: str) -> Path:
