@@ -147,6 +147,19 @@ Units are not stated in the file (ms, J, mm assumed). Frozen split
 **Gate 1: passed (13 Dec 2026).** Tests green ✅ · harness reproduces 10 Nov ✅ · bumper
 shards ✅ · Zenodo shards ✅ · one solver run timed ✅.
 
+## Model v0 (Milestone 2, week 4)
+
+`scipilot/model/`: about 14M parameters. Prediction = rigid-body motion r(t) + deformation d(x, t).
+- `geometry.py`: patches of ~64 nodes that never cross a part; 8 nearest patches per node;
+  spot welds and rigid-body groups.
+- `v0.py`: patch tokens (PointNet per patch) and context tokens (parts, welds, rigid body, load);
+  trunk of 8 blocks, width 256 (Transolver physics attention, 64 slices, + cross-attention to
+  context); rigid-motion head; field decoder (local attention to 8 patches, then time FiLM).
+  Both heads are exactly zero at t = 0.
+- `train_v0.py`: rigid/deformation split, per-axis target scales, importance sampling of query
+  nodes, AdamW + warm-up + cosine, fp16 on GPU, full-mesh evaluation in mm.
+- `scripts/overfit_v0.py`: Kaggle check: memorise 1 run (< 1.0 mm) then 8 runs (< 2.0 mm).
+
 ## Data licence
 
 The bumper-beam generator deck is CC BY-NC 4.0 (Altair Engineering) and the dataset card declares no
