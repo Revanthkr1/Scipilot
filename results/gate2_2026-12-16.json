@@ -1,0 +1,17 @@
+{
+ "date": "2026-12-16",
+ "verdict": "Gate 2 PASS, 7 of 8 targets (ranking and rigid travel both met)",
+ "model": "v0 ensemble of 3 seeds (v0_s0_noret, v0_s1_noret, v0_s2_noret), no retrieval, 14.2M parameters each",
+ "test_sets_used": "once, 16 Dec 2026, scripts/eval_ensemble_v0.py --confirm-test-once",
+ "field_mean_position_error_mm": {"val": 2.18, "test_interp": 2.81, "test_extrap_thickness": 2.76, "test_extrap_pole": 5.77},
+ "knn_field_mm": {"val": 3.25, "test_interp": 3.94, "test_extrap_thickness": 8.75, "test_extrap_pole": 11.35},
+ "targets": {"field_val": [2.18, true], "field_interp": [2.81, true], "field_thickness": [2.76, true],
+             "field_pole": [5.77, true], "ranking_val_worst_of_3": [0.933, true], "rigid_travel_val_mae_mm": [0.583, true],
+             "coverage_90pct": [0.773, false], "worst_runs_in_top_sigma": [1.0, true]},
+ "uncertainty": {"c90_from_val": 4.36},
+ "weaknesses": [
+  "Coverage 0.773 < 0.80: spread calibrated on in-range validation is too small on extrapolation.",
+  "Pole extrapolation KPIs worse than kNN although the field is better: max crush MAE 20.07 vs 12.76 mm, energy MAE 32.85 vs 11.14 J, energy ranking 0.29 vs 0.84.",
+  "Gate 2's ranking target is measured on validation only, so it could not see the pole-extrapolation ranking problem; later gates should include extrapolation sets."],
+ "note": "Truth KPIs recomputed on 16 Dec differ from the 10 Nov file by at most 0.18 (mm or J)."
+}
