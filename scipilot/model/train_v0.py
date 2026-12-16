@@ -186,7 +186,7 @@ def train(model, G, cases, rigid_members, valid, device, *, steps=500, lr=3e-4, 
         sched.load_state_dict(st["sched"])
         scaler.load_state_dict(st["scaler"])
         rng.bit_generator.state, sampler.rng.bit_generator.state = st["rng"], st["sampler_rng"]
-        torch.set_rng_state(st["torch_rng"])
+        torch.set_rng_state(st["torch_rng"].cpu())       # map_location moved it to the GPU; RNG state must be a CPU ByteTensor
         start, hist = st["step"] + 1, st["hist"]
         if log:
             log(f"resumed from {ckpt} at step {start}")
