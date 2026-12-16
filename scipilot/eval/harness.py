@@ -72,11 +72,15 @@ def load_bundle(results_dir) -> dict:
     truth = {}
     for f in sorted(d.glob("kpis_truth_*.json")):
         truth.update(json.loads(f.read_text()))
+    uncertainty = {}
+    for f in sorted(d.glob("uncertainty_*.json")):          # {model: {"coverage": .., "sigma_flags_worst": ..}}
+        uncertainty.update(json.loads(f.read_text()))
     if not per_case:
         raise FileNotFoundError(f"no eval_*.json in {d}")
     if len(fps) != 1:
         raise ValueError(f"result files were made with different splits: {sorted(fps)}")
     return {"split_fingerprint": fps.pop(), "per_case": per_case, "pred_kpi": pred_kpi, "truth_kpi": truth,
+            "uncertainty": uncertainty,
             "source": str(d)}
 
 
@@ -128,7 +132,8 @@ def build_report(bundle: dict, splits: dict, reference_model: str | None = None)
                 paired[m][s] = {k: c[k] for k in ("wins", "losses", "ties", "n", "p_value", "mean_diff_ci")}
             if m in bundle["pred_kpi"] and bundle["truth_kpi"]:
                 kpi[m][s] = kpi_scores(bundle["pred_kpi"][m], bundle["truth_kpi"], members[s])
-    gates = {m: gate_check(field[m], kpi.get(m, {})) for m in models}
+    unc = bundle.get("uncertainty", {})
+    gates = {m: gate_check(field[m], kpi.get(m, {}), unc.get(m)) for m in models}
     return {"split_fingerprint": splits["fingerprint"], "sets": sets, "counts": {s: len(members[s]) for s in sets},
             "models": models, "reference_model": ref, "field": field, "kpi": kpi, "paired_vs_reference": paired,
             "worst_runs": worst, "gate2": gates, "source": bundle.get("source")}
