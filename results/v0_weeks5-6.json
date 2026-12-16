@@ -98,5 +98,42 @@
    }
   }
  },
- "decision_2026-12-16": "Drop retrieval. Two seeds each: without 2.20 / 2.18 mm (mean 2.19), with 2.73 / 3.28 mm (mean 3.01). The ensemble uses 3 seeds without retrieval."
+ "decision_2026-12-16": "Drop retrieval. Two seeds each: without 2.20 / 2.18 mm (mean 2.19), with 2.73 / 3.28 mm (mean 3.01). The ensemble uses 3 seeds without retrieval.",
+ "week6_seeds0_2_noret_2026-12-16": {
+  "v0_s0_noret": {
+   "val_field_mm": 2.45,
+   "kpi_mae": {
+    "max_crush_mm": 1.76,
+    "rigid_body_max_travel_mm": 0.93,
+    "energy_absorbed_J": 11.19,
+    "rebound_speed_m_s": 0.03
+   },
+   "ranking": {
+    "max_crush_mm": 0.95,
+    "rigid_body_max_travel_mm": 0.99,
+    "energy_absorbed_J": 0.91
+   },
+   "note": "retrained (week-5 model was not saved); resumed after the GPU RNG-state fix; week-5 seed 0 gave 2.20 mm"
+  },
+  "v0_s2_noret": {
+   "val_field_mm": 2.4,
+   "kpi_mae": {
+    "max_crush_mm": 2.42,
+    "rigid_body_max_travel_mm": 0.66,
+    "energy_absorbed_J": 20.09,
+    "rebound_speed_m_s": 0.06
+   },
+   "ranking": {
+    "max_crush_mm": 0.99,
+    "rigid_body_max_travel_mm": 0.99,
+    "energy_absorbed_J": 0.91
+   }
+  },
+  "ensemble_members": [
+   "v0_s0_noret",
+   "v0_s1_noret",
+   "v0_s2_noret"
+  ],
+  "seed_spread_mm": "2.18-2.45 on val; differences below ~0.3 mm are noise"
+ }
 }
